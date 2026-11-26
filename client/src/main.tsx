@@ -5,13 +5,16 @@ import "@fontsource/space-grotesk/700.css";
 import "./ui/theme.css";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
+import { LiveProvider } from "./lib/live";
 import { SessionProvider } from "./lib/session";
 import { AppRouter } from "./router";
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
     <SessionProvider>
-      <AppRouter />
+      <LiveProvider>
+        <AppRouter />
+      </LiveProvider>
     </SessionProvider>
   </StrictMode>,
 );

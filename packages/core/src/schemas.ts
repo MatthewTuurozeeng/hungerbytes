@@ -1,5 +1,5 @@
 import { z } from "zod";
-import type { IsoTime, ItemId, OrderStatus } from "./types";
+import type { IsoTime, ItemId, OrderStatus, Role } from "./types";
 
 /* Request bodies and params for every API route (README section 8). */
 
@@ -65,6 +65,8 @@ export const MenuItemCreateBody = z.object({
 });
 export const MenuItemPatchBody = MenuItemCreateBody.partial();
 
+export const LiveNoticeBody = z.object({ text: z.string().trim().min(1).max(200) });
+
 export const TimingLogQuery = z.object({ date: isoDate });
 
 // Push
@@ -88,4 +90,8 @@ export type Live =
   | { t: "order"; status: OrderStatus; ahead: number; waitSec: number; deadline: IsoTime } // student, own order
   | { t: "called"; pin: string; deadline: IsoTime } // student
   | { t: "stock"; items: { id: ItemId; left: number; soldOut: boolean }[] } // everyone
-  | { t: "counter"; waiting: number; called: number }; // counter, kitchen
+  | { t: "counter"; waiting: number; called: number } // counter, kitchen
+  | { t: "notice"; text: string }; // anyone; also the F4 test trigger
+
+/** Who a live message goes to. */
+export type LiveAudience = Role[] | "all";

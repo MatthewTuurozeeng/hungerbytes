@@ -20,6 +20,10 @@
       "migrations_dir": "drizzle",
     },
   ],
-  // F4 adds: "durable_objects" (HALLMARK -> Hallmark) and "migrations" (new_sqlite_classes).
+  // One Hallmark object coordinates today's orders, stock and live connections (F4).
+  "durable_objects": {
+    "bindings": [{ "name": "HALLMARK", "class_name": "Hallmark" }],
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Hallmark"] }],
   // F10 adds: "vars": { "VAPID_PUBLIC_KEY": "..." }; secrets via `wrangler secret put`.
 }

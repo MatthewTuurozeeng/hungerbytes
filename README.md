@@ -273,6 +273,7 @@ All routes are under `/api`. Requests and responses are validated with the Zod s
 | `GET /admin/settings` · `PUT /admin/settings` | admin | Queue and expiry settings |
 | `GET/POST/PATCH /admin/menu` | admin | Manage menu |
 | `GET /admin/timing-log.csv?date=` | admin | Export |
+| `GET /admin/live` · `POST /admin/live/notice` | admin | Who is connected and Hallmark's view of today; send a notice to every screen (live check) |
 | `POST /push/subscribe` · `DELETE /push/subscribe` | student | Save push subscription |
 | `GET /live` (WebSocket upgrade) | any signed-in | Live updates, filtered by role |
 
@@ -283,7 +284,8 @@ type Live =
   | { t: "order"; status: OrderStatus; ahead: number; waitSec: number; deadline: string } // student, own order only
   | { t: "called"; pin: string; deadline: string }                                       // student
   | { t: "stock"; items: { id: string; left: number; soldOut: boolean }[] }              // everyone
-  | { t: "counter"; waiting: number; called: number };                                   // counter, kitchen
+  | { t: "counter"; waiting: number; called: number }                                    // counter, kitchen
+  | { t: "notice"; text: string };                                                       // everyone
 ```
 
 ---

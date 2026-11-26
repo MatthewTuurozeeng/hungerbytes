@@ -2,8 +2,10 @@ import { Hono } from "hono";
 import type { AppEnv } from "./env";
 import { requireRole } from "./middleware/requireRole";
 import { session } from "./middleware/session";
+import { admin } from "./routes/admin";
 import { auth } from "./routes/auth";
 import { health } from "./routes/health";
+import { live } from "./routes/live";
 
 const app = new Hono<AppEnv>().basePath("/api");
 
@@ -17,6 +19,8 @@ app.use("/admin/*", requireRole("admin"));
 
 app.route("/health", health);
 app.route("/auth", auth);
+app.route("/live", live);
+app.route("/admin", admin);
 
 app.notFound((c) => c.json({ error: "not_found" }, 404));
 app.onError((err, c) => {
@@ -27,3 +31,6 @@ app.onError((err, c) => {
 // Requests outside /api never reach the Worker: Cloudflare serves them from ../client/dist
 // (see "run_worker_first" in wrangler.jsonc).
 export default app;
+
+// The Durable Object class must be exported from the Worker's main module.
+export { Hallmark } from "./hallmark/Hallmark";
