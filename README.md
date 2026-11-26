@@ -346,6 +346,8 @@ npm run dev
 | Command | What it does |
 |---|---|
 | `npm run dev` | Run the whole app locally |
+| `npm run dev:client` | Run only the frontend (Vite, port 5173) |
+| `npm run dev:server` | Run only the backend (Wrangler, port 8787) |
 | `npm test` | Vitest for `core` and `api` |
 | `npm run e2e` | Playwright end-to-end tests |
 | `npm run rush` | Run the lunch-rush simulator against local |

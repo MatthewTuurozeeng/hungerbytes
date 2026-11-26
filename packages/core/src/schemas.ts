@@ -1,0 +1,91 @@
+import { z } from "zod";
+import type { IsoTime, ItemId, OrderStatus } from "./types";
+
+/* Request bodies and params for every API route (README section 8). */
+
+const itemId = z.string().min(1).max(64);
+const pesewas = z.number().int().min(0).max(10_000_00);
+const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Use YYYY-MM-DD");
+
+// Auth
+export const LoginBody = z.object({
+  username: z.string().trim().toLowerCase().min(1).max(64),
+  password: z.string().min(1).max(256),
+});
+
+// Student orders: POST /orders, PATCH /orders/current. One portion per item.
+export const OrderBody = z.object({
+  itemIds: z
+    .array(itemId)
+    .min(1, "Add at least one item")
+    .max(20)
+    .refine((ids) => new Set(ids).size === ids.length, "Each item can be added once"),
+});
+
+// Counter
+export const PinParam = z.object({
+  pin: z
+    .string()
+    .transform((s) => s.replace(/\s+/g, ""))
+    .pipe(z.string().regex(/^\d{5}$/, "PIN is 5 digits")),
+});
+export const NameSearchQuery = z.object({ name: z.string().trim().min(2).max(64) });
+
+export const WalkupBody = z.object({
+  items: z
+    .array(z.object({ itemId, qty: z.number().int().min(1).max(20) }))
+    .min(1)
+    .max(20),
+  paymentMethod: z.enum(["cash", "momo"]),
+});
+
+// Kitchen: POST /kitchen/stock/:itemId
+export const StockActionBody = z.discriminatedUnion("action", [
+  z.object({ action: z.literal("add"), amount: z.number().int().min(1).max(500) }),
+  z.object({ action: z.literal("set"), count: z.number().int().min(0).max(1000) }),
+  z.object({ action: z.literal("soldOut") }),
+  z.object({ action: z.literal("undo") }),
+]);
+
+// Admin
+export const SettingsBody = z.object({
+  queueTriggerMinutes: z.number().int().min(0).max(60),
+  callAtPeopleLeft: z.number().int().min(1).max(50),
+  holdMinutes: z.number().int().min(5).max(240),
+  holdAfterCallMinutes: z.number().int().min(1).max(120),
+  defaultServiceSeconds: z.number().int().min(5).max(600),
+});
+
+export const MenuItemCreateBody = z.object({
+  name: z.string().trim().min(1).max(60),
+  pricePesewas: pesewas.min(1),
+  active: z.boolean().default(true),
+  sort: z.number().int().min(0).default(0),
+  startingPortions: z.number().int().min(0).max(1000).default(30),
+});
+export const MenuItemPatchBody = MenuItemCreateBody.partial();
+
+export const TimingLogQuery = z.object({ date: isoDate });
+
+// Push
+export const PushSubscribeBody = z.object({
+  endpoint: z.url(),
+  keys: z.object({ p256dh: z.string().min(1), auth: z.string().min(1) }),
+});
+export const PushUnsubscribeBody = z.object({ endpoint: z.url() });
+
+export type LoginBody = z.infer<typeof LoginBody>;
+export type OrderBody = z.infer<typeof OrderBody>;
+export type WalkupBody = z.infer<typeof WalkupBody>;
+export type StockActionBody = z.infer<typeof StockActionBody>;
+export type SettingsBody = z.infer<typeof SettingsBody>;
+export type MenuItemCreateBody = z.infer<typeof MenuItemCreateBody>;
+export type MenuItemPatchBody = z.infer<typeof MenuItemPatchBody>;
+export type PushSubscribeBody = z.infer<typeof PushSubscribeBody>;
+
+/* Live messages, server → client over the WebSocket. */
+export type Live =
+  | { t: "order"; status: OrderStatus; ahead: number; waitSec: number; deadline: IsoTime } // student, own order
+  | { t: "called"; pin: string; deadline: IsoTime } // student
+  | { t: "stock"; items: { id: ItemId; left: number; soldOut: boolean }[] } // everyone
+  | { t: "counter"; waiting: number; called: number }; // counter, kitchen
