@@ -111,6 +111,8 @@ export interface CurrentOrder {
   /** Open orders with a lower ticket, and the estimated wait for them. */
   ahead: number;
   waitSec: number;
+  /** "We'll alert you when 3 people are left" (S7). */
+  callAtPeopleLeft: number;
 }
 
 /** Why POST /orders was refused. */

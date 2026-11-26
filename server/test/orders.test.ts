@@ -125,7 +125,7 @@ describe("POST /api/orders", () => {
 
 describe("start status", () => {
   it("joins the virtual queue when the wait is over the trigger", async () => {
-    // A new student, and a trigger of 0 min so any wait at all means WAITING.
+    // A new student, and a trigger of 0 min so any wait at all means WAITING…
     await env.DB.batch([
       env.DB.prepare(
         "INSERT INTO users (id, username, display_name, role, password_hash, salt) VALUES ('u_yaw', 'yaw', 'Yaw', 'student', 'x', 'x')",
@@ -134,6 +134,8 @@ describe("start status", () => {
         "INSERT INTO meal_plan_accounts (user_id, balance_pesewas) VALUES ('u_yaw', 5000)",
       ),
       env.DB.prepare("UPDATE settings SET value = '0' WHERE key = 'queueTriggerMinutes'"),
+      // …and "come now" only at 1 ahead, so 2 ahead stays WAITING.
+      env.DB.prepare("UPDATE settings SET value = '1' WHERE key = 'callAtPeopleLeft'"),
     ]);
     const fresh = env.HALLMARK.get(env.HALLMARK.newUniqueId());
     const result = await fresh.confirmOrder("u_yaw", ["egg"]);

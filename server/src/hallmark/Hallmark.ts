@@ -42,6 +42,7 @@ import {
   serviceSeconds,
   startStatus,
   take,
+  whoToCall,
   type ChargeBody,
   type ChargeReceipt,
   type ConfirmError,
@@ -360,14 +361,9 @@ export class Hallmark extends DurableObject<Env> {
   /** Today's menu with portions left, and the wait for someone ordering now (S2, S3). */
   async menuToday(): Promise<MenuToday> {
     await this.ensureToday();
-    const ahead = this.openOrders.size;
     return {
       items: [...this.stock.values()].map((s) => ({ ...s, ...this.menu.get(s.id)! })),
-      counter: {
-        ahead,
-        waitSec: estimatedWaitSeconds(ahead, this.serviceSec()),
-        queueTriggerMinutes: this.settings.queueTriggerMinutes,
-      },
+      counter: { ...this.waitNow(), queueTriggerMinutes: this.settings.queueTriggerMinutes },
     };
   }
 
@@ -437,6 +433,7 @@ export class Hallmark extends DurableObject<Env> {
       deadline: deadlineFor(o, this.settings),
       ahead,
       waitSec: estimatedWaitSeconds(ahead, this.serviceSec()),
+      callAtPeopleLeft: this.settings.callAtPeopleLeft,
     };
   }
 
@@ -512,11 +509,10 @@ export class Hallmark extends DurableObject<Env> {
     this.usedPins.add(order.pin);
     this.lastTicket = order.ticket;
 
-    const view = this.orderView(order);
     await this.broadcast("all", this.stockMessage());
-    await this.broadcast(["counter", "kitchen"], this.counterMessage());
-    await this.sendToUser(userId, this.orderMessage(view));
-    return { ok: true, order: view };
+    // Sends the new order its place (and calls it if it is already near the front).
+    await this.queueChanged();
+    return { ok: true, order: this.orderView(order) };
   }
 
   /** Today's price for each item; refuses items not on today's menu. */
@@ -662,7 +658,7 @@ export class Hallmark extends DurableObject<Env> {
     this.openOrders.delete(order.id);
 
     await this.broadcast("all", this.stockMessage());
-    await this.broadcast(["counter", "kitchen"], this.counterMessage());
+    await this.queueChanged();
     await this.sendToUser(userId, {
       t: "order",
       status: "CANCELLED",
@@ -765,7 +761,7 @@ export class Hallmark extends DurableObject<Env> {
     this.chargeTimes.push(now);
 
     if (removed.length) await this.broadcast("all", this.stockMessage());
-    await this.broadcast(["counter", "kitchen"], this.counterMessage());
+    await this.queueChanged();
     await this.sendToUser(userId, {
       t: "order",
       status: "PAID",
@@ -788,6 +784,58 @@ export class Hallmark extends DurableObject<Env> {
         paidAt: now,
       },
     };
+  }
+
+  // ---- Virtual queue (F9) ---------------------------------------------------
+
+  /** The wait for someone ordering now: everyone open is ahead of them. */
+  private waitNow(): { ahead: number; waitSec: number } {
+    const ahead = this.openOrders.size;
+    return { ahead, waitSec: estimatedWaitSeconds(ahead, this.serviceSec()) };
+  }
+
+  /**
+   * After every change to the queue (confirm, charge, cancel, expiry): call
+   * every WAITING order with `callAtPeopleLeft` or fewer ahead, send each open
+   * order its new place, and tell all students the wait for ordering now.
+   * Only WAITING orders are called, so nobody is called twice.
+   */
+  private async queueChanged(): Promise<void> {
+    const toCall = whoToCall([...this.openOrders.values()], this.settings);
+    if (toCall.length) {
+      const now = new Date().toISOString();
+      const [first, ...rest] = toCall.map((o) =>
+        this.db
+          .update(schema.orders)
+          .set({ status: "CALLED", calledAt: now })
+          .where(and(eq(schema.orders.id, o.id), eq(schema.orders.status, "WAITING"))),
+      );
+      try {
+        await this.db.batch([first!, ...rest]);
+        for (const o of toCall) {
+          o.status = "CALLED";
+          o.calledAt = now;
+        }
+      } catch (err) {
+        // The change that got us here is saved; these calls are retried on the next one.
+        console.error("queue: calling failed", err);
+      }
+    }
+
+    for (const o of this.openOrders.values()) {
+      if (o.userId) await this.sendToUser(o.userId, this.orderMessage(this.orderView(o)));
+    }
+    for (const o of toCall) {
+      if (o.userId && o.status === "CALLED") {
+        await this.sendToUser(o.userId, {
+          t: "called",
+          pin: o.pin,
+          deadline: deadlineFor(o, this.settings),
+        });
+      }
+    }
+    await this.broadcast(["student"], { t: "queue", ...this.waitNow() });
+    await this.broadcast(["counter", "kitchen"], this.counterMessage());
   }
 
   private counterMessage(): Live {

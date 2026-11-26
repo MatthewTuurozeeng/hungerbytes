@@ -30,7 +30,8 @@ export async function apiAs(username: string) {
 
 /**
  * Start today over in the local database: no orders, every dish back to its
- * starting portions and on sale, demo balances restored. Then Hallmark reads it again.
+ * starting portions and on sale, demo balances and settings restored. Then
+ * Hallmark reads it again.
  */
 export async function resetToday() {
   const statements = [
@@ -44,6 +45,14 @@ export async function resetToday() {
     `UPDATE meal_plan_accounts SET balance_pesewas = CASE user_id
        WHEN 'u_ama' THEN 3000 WHEN 'u_kofi' THEN 1500 WHEN 'u_esi' THEN 11000
        ELSE balance_pesewas END`,
+    // Default settings (core's DEFAULT_SETTINGS) and no queue fillers.
+    `UPDATE settings SET value = CASE key
+       WHEN 'queueTriggerMinutes' THEN '5' WHEN 'callAtPeopleLeft' THEN '3'
+       WHEN 'holdMinutes' THEN '45' WHEN 'holdAfterCallMinutes' THEN '15'
+       WHEN 'defaultServiceSeconds' THEN '30' ELSE value END`,
+    "DELETE FROM meal_plan_accounts WHERE user_id LIKE 'u_fill%'",
+    "DELETE FROM sessions WHERE user_id LIKE 'u_fill%'",
+    "DELETE FROM users WHERE id LIKE 'u_fill%'",
   ].join("; ");
   execSync(`npm run db:query:local -w server -- "${statements.replace(/\s+/g, " ")}"`, {
     cwd: root,
@@ -61,4 +70,32 @@ export function sql<T = Record<string, unknown>>(query: string): T[] {
     { cwd: `${root}server`, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] },
   );
   return (JSON.parse(out) as { results: T[] }[])[0]!.results;
+}
+
+/** Make Hallmark read today from the database again (after changing it with `sql`). */
+export async function reloadHallmark() {
+  const admin = await apiAs("admin");
+  expect((await admin.post("/api/admin/live/reload")).status()).toBe(200);
+  await admin.dispose();
+}
+
+/**
+ * A busy counter: `n` other students' open orders, tickets 1…n, each for an egg.
+ * They can't log in; they only fill the queue. Returns their order IDs, first first.
+ */
+export function addQueueFillers(n: number): string[] {
+  const today = new Date().toISOString().slice(0, 10);
+  const ids = Array.from({ length: n }, (_, i) => `fill${i + 1}`);
+  const statements = ids.flatMap((id, i) => [
+    `INSERT INTO users (id, username, display_name, role, password_hash, salt)
+       VALUES ('u_${id}', '${id}', 'Filler ${i + 1}', 'student', 'x', 'x')`,
+    `INSERT INTO meal_plan_accounts (user_id, balance_pesewas) VALUES ('u_${id}', 5000)`,
+    `INSERT INTO orders (id, date, ticket, pin, user_id, status, total_pesewas, confirmed_at, called_at)
+       VALUES ('${id}', '${today}', ${i + 1}, '${70001 + i * 7}', 'u_${id}',
+               '${i < 4 ? "CALLED" : "WAITING"}', 500, '${new Date().toISOString()}',
+               ${i < 4 ? `'${new Date().toISOString()}'` : "NULL"})`,
+    `INSERT INTO order_items (order_id, item_id, qty, price_pesewas) VALUES ('${id}', 'egg', 1, 500)`,
+  ]);
+  sql(statements.join("; "));
+  return ids;
 }

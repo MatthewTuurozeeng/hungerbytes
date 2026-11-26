@@ -53,7 +53,15 @@ export function S2Home() {
 
       <section className="card" aria-label="Counter">
         <p className="text-caption text-muted">Hallmark · Lunch</p>
-        <p className="text-body font-semibold">{menu ? waitLine(menu.counter) : "…"}</p>
+        <p className="text-body font-semibold" aria-live="polite">
+          {order?.status === "CALLED"
+            ? "Your turn · come to the counter now"
+            : order
+              ? `${order.ahead} ahead of you · about ${Math.max(1, Math.ceil(order.waitSec / 60))} min`
+              : menu
+                ? waitLine(menu.counter)
+                : "…"}
+        </p>
       </section>
 
       <section className="card" aria-label="Today's menu">

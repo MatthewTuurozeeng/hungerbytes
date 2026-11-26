@@ -285,6 +285,7 @@ type Live =
   | { t: "called"; pin: string; deadline: string }                                       // student
   | { t: "stock"; items: { id: string; left: number; soldOut: boolean }[] }              // everyone
   | { t: "counter"; waiting: number; called: number }                                    // counter, kitchen
+  | { t: "queue"; ahead: number; waitSec: number }                                      // students: wait if ordering now (S2)
   | { t: "notice"; text: string };                                                       // everyone
 ```
 

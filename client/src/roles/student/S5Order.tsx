@@ -9,7 +9,7 @@ import { useStudent } from "./StudentContext";
 /**
  * S5 · Order confirmed: the PIN, the items, "Charged to your Meal Plan at the
  * counter" (fix 9) and how long the food is held. Edit (S6) and Cancel (S5b)
- * until the order is paid. The live queue view (S7) comes in F9.
+ * until the order is paid. While waiting, the queue card opens S7.
  */
 export function S5Order() {
   const navigate = useNavigate();
@@ -64,16 +64,23 @@ export function S5Order() {
         </div>
       </section>
 
-      <section className="card" aria-label="Queue" aria-live="polite">
-        {order.status === "CALLED" ? (
+      {order.status === "CALLED" ? (
+        <section className="card" aria-label="Queue" aria-live="polite">
           <p className="text-body font-semibold text-good">Come to the counter now</p>
-        ) : (
-          <p className="text-body font-semibold">
+        </section>
+      ) : (
+        <button
+          onClick={() => navigate("/queue")}
+          aria-label={`${order.ahead} ahead of you. See the virtual queue`}
+          className="card flex items-center justify-between text-left focus-visible:outline-2 focus-visible:outline-info"
+        >
+          <span className="text-body font-semibold" aria-live="polite">
             {order.ahead} {order.ahead === 1 ? "person" : "people"} ahead · about{" "}
             {Math.max(1, Math.ceil(order.waitSec / 60))} min
-          </p>
-        )}
-      </section>
+          </span>
+          <span className="font-semibold text-info">Queue →</span>
+        </button>
+      )}
 
       <p className="text-caption text-muted">
         Held until {clock(order.deadline)} ({minutesUntil(order.deadline, now)} min)
@@ -105,7 +112,7 @@ export function S5Order() {
 }
 
 /** The time now, updated every 30 s, for "(45 min)". */
-function useNow(): number {
+export function useNow(): number {
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
     const t = setInterval(() => setNow(Date.now()), 30_000);
