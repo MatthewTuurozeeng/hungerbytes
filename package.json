@@ -5,7 +5,8 @@
   "workspaces": [
     "packages/*",
     "server",
-    "client"
+    "client",
+    "e2e"
   ],
   "engines": {
     "node": ">=20"
@@ -20,6 +21,7 @@
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "test": "npm test --workspaces --if-present",
+    "e2e": "npm run e2e -w e2e",
     "deploy": "npm run build && npm run deploy -w server"
   },
   "devDependencies": {

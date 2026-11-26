@@ -1,8 +1,11 @@
-import type { Role } from "@hungerbytes/core";
+import type { SessionUser } from "./auth/session";
+import type { Db } from "./db";
 
 export type AppEnv = {
   Bindings: Env;
   Variables: {
-    user?: { id: string; role: Role; displayName: string };
+    db: Db;
+    /** Set by the session() middleware when the request has a valid session cookie. */
+    user: SessionUser | null;
   };
 };

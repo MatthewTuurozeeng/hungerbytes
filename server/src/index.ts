@@ -1,10 +1,22 @@
 import { Hono } from "hono";
 import type { AppEnv } from "./env";
+import { requireRole } from "./middleware/requireRole";
+import { session } from "./middleware/session";
+import { auth } from "./routes/auth";
 import { health } from "./routes/health";
 
 const app = new Hono<AppEnv>().basePath("/api");
 
+app.use("*", session());
+
+// Every staff area is guarded as a whole, so a route added later under it
+// can never be reached by the wrong role, even if its own guard is forgotten.
+app.use("/counter/*", requireRole("counter"));
+app.use("/kitchen/*", requireRole("kitchen"));
+app.use("/admin/*", requireRole("admin"));
+
 app.route("/health", health);
+app.route("/auth", auth);
 
 app.notFound((c) => c.json({ error: "not_found" }, 404));
 app.onError((err, c) => {

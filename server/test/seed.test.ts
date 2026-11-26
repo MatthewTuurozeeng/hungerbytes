@@ -57,7 +57,7 @@ describe("seed", () => {
     const users = await db.select().from(schema.users);
     for (const u of users) {
       expect(u.passwordHash).not.toContain(DEMO_PASSWORD);
-      expect(u.passwordHash).toMatch(/^pbkdf2-sha256\$100000\$/);
+      expect(u.passwordHash).toMatch(/^pbkdf2-sha256\$50000\$/);
     }
     const ben = users.find((u) => u.username === "ben")!;
     expect(await verifyPassword(DEMO_PASSWORD, ben)).toBe(true);

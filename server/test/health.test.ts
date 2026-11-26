@@ -1,15 +1,16 @@
+import { env } from "cloudflare:workers";
 import { describe, expect, it } from "vitest";
 import app from "../src/index";
 
 describe("GET /api/health", () => {
   it("returns ok", async () => {
-    const res = await app.request("/api/health");
+    const res = await app.request("/api/health", {}, env);
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({ ok: true });
   });
 
   it("returns json 404 for unknown api routes", async () => {
-    const res = await app.request("/api/nope");
+    const res = await app.request("/api/nope", {}, env);
     expect(res.status).toBe(404);
   });
 });

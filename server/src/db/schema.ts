@@ -164,3 +164,10 @@ export const timingLog = sqliteTable(
   },
   (t) => [index("timing_order_idx").on(t.orderId), index("timing_at_idx").on(t.at)],
 );
+
+/** Failed logins per username, for the "too many attempts" lock (F3). */
+export const loginAttempts = sqliteTable("login_attempts", {
+  username: text("username").primaryKey(),
+  failures: integer("failures").notNull().default(0),
+  lockedUntil: text("locked_until"),
+});
