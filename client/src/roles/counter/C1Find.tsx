@@ -1,0 +1,247 @@
+import { formatPin, type CounterOrder } from "@hungerbytes/core";
+import { useRef, useState, type FormEvent } from "react";
+import { ApiError, api } from "../../lib/api";
+import { useKeys } from "../../lib/keys";
+import { clock } from "../../lib/time";
+import { Button } from "../../ui";
+import { StaffBar } from "../../ui/StaffBar";
+
+interface SearchResult {
+  id: string;
+  ticket: number;
+  pin: string;
+  name: string;
+  studentId: string | null;
+  totalPesewas: number;
+}
+
+/** C5 errors shown on C1: a title and what to do next. */
+export interface FindError {
+  title: string;
+  body: string;
+}
+
+/** "482 1" while typing; the stored value is digits only. */
+const display = (digits: string) =>
+  digits.length > 3 ? `${digits.slice(0, 3)} ${digits.slice(3)}` : digits;
+
+export const maskedId = (id: string | null) => (id ? `ID ••••${id.slice(-4)}` : "No student ID");
+
+/**
+ * C1 · PIN entry. Type the 5 digits and press Enter. F3 finds by name.
+ * Errors (C5) appear under the field, which keeps the PIN for retyping.
+ */
+export function C1Find({
+  onFound,
+  error: initialError,
+}: {
+  onFound(order: CounterOrder): void;
+  error?: FindError | null;
+}) {
+  const [digits, setDigits] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<FindError | null>(initialError ?? null);
+  const [searching, setSearching] = useState(false);
+  const typedAt = useRef<string | null>(null);
+  const input = useRef<HTMLInputElement>(null);
+
+  useKeys((e) => {
+    if (e.key === "F3") {
+      e.preventDefault();
+      setSearching((s) => !s);
+    }
+  });
+
+  async function find(pin: string, typed: string | null) {
+    if (busy) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const q = typed ? `?typedAt=${encodeURIComponent(typed)}` : "";
+      const r = await api<{ order: CounterOrder }>(`/counter/orders/by-pin/${pin}${q}`);
+      onFound(r.order);
+    } catch (e) {
+      setBusy(false);
+      setError(findError(e, pin));
+      input.current?.select();
+    }
+  }
+
+  function submit(e: FormEvent) {
+    e.preventDefault();
+    if (digits.length === 5) void find(digits, typedAt.current);
+  }
+
+  return (
+    <main className="screen-desk">
+      <StaffBar title="Counter" />
+
+      <form onSubmit={submit} className="flex flex-col gap-3">
+        <label htmlFor="pin" className="text-body font-semibold">
+          Enter the student's order PIN
+        </label>
+        <div className="flex items-center gap-4">
+          <input
+            id="pin"
+            ref={input}
+            autoFocus
+            inputMode="numeric"
+            autoComplete="off"
+            maxLength={6}
+            value={display(digits)}
+            onChange={(e) => {
+              const next = e.target.value.replace(/\D/g, "").slice(0, 5);
+              if (next && !digits) typedAt.current = new Date().toISOString();
+              if (!next) typedAt.current = null;
+              setDigits(next);
+              if (error) setError(null);
+            }}
+            aria-invalid={!!error}
+            aria-describedby={error ? "find-error" : "pin-help"}
+            className={`h-[116px] w-[460px] rounded-card border-2 bg-surface px-6 text-center font-display text-pin font-bold tracking-[0.15em]
+              focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-info
+              ${error ? "border-warn" : "border-line-strong"}`}
+          />
+          <Button type="submit" disabled={digits.length !== 5 || busy}>
+            Find order ↵
+          </Button>
+        </div>
+        <p id="pin-help" className="text-caption text-muted">
+          Type the 5 digits shown on the student's phone and press Enter.
+        </p>
+      </form>
+
+      {error && (
+        <div
+          id="find-error"
+          role="alert"
+          className="rounded-card border-[1.5px] border-warn bg-warn-tint p-4"
+        >
+          <p className="text-bar font-bold text-warn">{error.title}</p>
+          <p className="text-body">{error.body}</p>
+        </div>
+      )}
+
+      {searching && (
+        <NameSearch
+          onPick={(r) => {
+            setSearching(false);
+            setDigits(r.pin);
+            void find(r.pin, null);
+          }}
+          onClose={() => {
+            setSearching(false);
+            input.current?.focus();
+          }}
+        />
+      )}
+
+      <div className="flex-1" />
+      <div className="flex gap-3">
+        <Button variant="secondary" onClick={() => setSearching((s) => !s)}>
+          Find by name (F3)
+        </Button>
+      </div>
+    </main>
+  );
+}
+
+function findError(e: unknown, pin: string): FindError {
+  const shown = formatPin(pin);
+  if (e instanceof ApiError) {
+    switch (e.code) {
+      case "not_found":
+        return {
+          title: `No active order with PIN ${shown}`,
+          body: "Check the number on the student's phone and type it again. Nothing has been charged. Or press F3 to find by name.",
+        };
+      case "expired":
+        return {
+          title: `Order expired at ${clock(String(e.body.expiredAt))}`,
+          body: "The food was released and nothing was charged. The student can order again.",
+        };
+      case "already_paid":
+        return {
+          title: `PIN ${shown} was already paid at ${clock(String(e.body.paidAt))}`,
+          body: "Nothing more has been charged. The student should already have a coupon.",
+        };
+      case "invalid_request":
+        return { title: "A PIN is 5 digits", body: "Type all 5 digits and press Enter." };
+    }
+    if (e.status === 401) return { title: "Signed out", body: "Log in again to keep serving." };
+  }
+  return {
+    title: "Couldn't reach the server",
+    body: "Check the connection and press Enter to try again. Nothing has been charged.",
+  };
+}
+
+/** F3 · Find by name: today's open orders whose name or student ID matches. */
+function NameSearch({ onPick, onClose }: { onPick(r: SearchResult): void; onClose(): void }) {
+  const [text, setText] = useState("");
+  const [results, setResults] = useState<SearchResult[] | null>(null);
+  const [failed, setFailed] = useState(false);
+
+  async function search(e: FormEvent) {
+    e.preventDefault();
+    if (text.trim().length < 2) return;
+    setFailed(false);
+    try {
+      const r = await api<{ results: SearchResult[] }>(
+        `/counter/orders/search?name=${encodeURIComponent(text.trim())}`,
+      );
+      setResults(r.results);
+    } catch {
+      setFailed(true);
+    }
+  }
+
+  return (
+    <section className="card flex flex-col gap-3" aria-label="Find by name">
+      <form onSubmit={search} className="flex items-center gap-3">
+        <label htmlFor="name-search" className="text-body font-semibold">
+          Student name or ID
+        </label>
+        <input
+          id="name-search"
+          autoFocus
+          value={text}
+          onChange={(e) => setText(e.target.value)}
+          onKeyDown={(e) => e.key === "Escape" && onClose()}
+          className="h-11 flex-1 rounded-button border-[1.5px] border-line-strong px-3 text-body focus-visible:outline-2 focus-visible:outline-info"
+        />
+        <Button type="submit" disabled={text.trim().length < 2}>
+          Search ↵
+        </Button>
+        <Button type="button" variant="secondary" onClick={onClose}>
+          Close (Esc)
+        </Button>
+      </form>
+      {failed && (
+        <p role="alert" className="text-body text-warn">
+          Couldn't search. Try again.
+        </p>
+      )}
+      {results?.length === 0 && <p className="text-muted">No open order matches.</p>}
+      {results && results.length > 0 && (
+        <ul className="flex flex-col gap-2" aria-label="Matching orders">
+          {results.map((r) => (
+            <li key={r.id}>
+              <button
+                onClick={() => onPick(r)}
+                className="flex w-full min-h-11 items-center justify-between rounded-button border-[1.5px] border-line px-4 py-2 text-left hover:bg-app focus-visible:outline-2 focus-visible:outline-info"
+              >
+                <span className="font-semibold">
+                  {r.name} · {maskedId(r.studentId)}
+                </span>
+                <span className="text-muted">
+                  #{r.ticket} · PIN {formatPin(r.pin)}
+                </span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}

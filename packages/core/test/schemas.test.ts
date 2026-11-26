@@ -6,6 +6,8 @@ import {
   PinParam,
   SettingsBody,
   StockActionBody,
+  ChargeBody,
+  FindByPinQuery,
   WalkupBody,
 } from "../src";
 
@@ -48,5 +50,22 @@ describe("schemas", () => {
 
   it("default settings are valid settings", () => {
     expect(SettingsBody.parse(DEFAULT_SETTINGS)).toEqual(DEFAULT_SETTINGS);
+  });
+});
+
+describe("counter schemas", () => {
+  it("charge defaults to no removals and needs cash or momo for the difference", () => {
+    expect(ChargeBody.parse({})).toEqual({ removeItemIds: [] });
+    expect(ChargeBody.parse({ removeItemIds: ["egg"], payDifference: "momo" })).toEqual({
+      removeItemIds: ["egg"],
+      payDifference: "momo",
+    });
+    expect(ChargeBody.safeParse({ payDifference: "meal_plan" }).success).toBe(false);
+  });
+
+  it("typedAt must be an ISO time", () => {
+    expect(FindByPinQuery.safeParse({ typedAt: "2026-11-26T12:00:00.000Z" }).success).toBe(true);
+    expect(FindByPinQuery.safeParse({ typedAt: "noon" }).success).toBe(false);
+    expect(FindByPinQuery.parse({})).toEqual({});
   });
 });

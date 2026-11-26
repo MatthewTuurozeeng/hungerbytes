@@ -1,0 +1,215 @@
+import { formatGhs, formatPin, type ChargeReceipt, type CounterOrder } from "@hungerbytes/core";
+import { useEffect, useRef, useState } from "react";
+import { ApiError, api } from "../../lib/api";
+import { useKeys } from "../../lib/keys";
+import { clock } from "../../lib/time";
+import { Button, Chip } from "../../ui";
+import { maskedId, type FindError } from "./C1Find";
+
+/** Enter is ignored for this long after C2 opens, so the Enter that found it can't charge (fix 10). */
+export const ENTER_GRACE_MS = 1000;
+
+/**
+ * C2 · Order check: student, balance (read just now), items and total. Enter
+ * charges; Esc goes back. If the balance is too low (fix 13), every item has
+ * Remove, and the difference can be paid by cash or MoMo.
+ */
+export function C2Check({
+  order,
+  onBack,
+  onPaid,
+  onGone,
+}: {
+  order: CounterOrder;
+  onBack(): void;
+  onPaid(receipt: ChargeReceipt): void;
+  /** The order was paid, expired or cancelled meanwhile: back to C1 with this error. */
+  onGone(error: FindError): void;
+}) {
+  /** When C2 appeared; null until then, so an early Enter is ignored too. */
+  const openedAt = useRef<number | null>(null);
+  useEffect(() => {
+    openedAt.current = Date.now();
+  }, []);
+  const busyRef = useRef(false);
+  const [busy, setBusy] = useState(false);
+  const [balance, setBalance] = useState(order.balancePesewas);
+  const [removed, setRemoved] = useState<string[]>([]);
+  const [method, setMethod] = useState<"cash" | "momo" | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  const kept = order.items.filter((i) => !removed.includes(i.itemId));
+  const total = kept.reduce((s, i) => s + i.pricePesewas, 0);
+  const short = Math.max(0, total - balance);
+  const canCharge = kept.length > 0 && (short === 0 || method !== null);
+
+  async function charge() {
+    if (busyRef.current || !canCharge) return;
+    busyRef.current = true;
+    setBusy(true);
+    setError(null);
+    try {
+      const r = await api<{ receipt: ChargeReceipt }>(`/counter/orders/${order.id}/charge`, {
+        method: "POST",
+        body: JSON.stringify({
+          removeItemIds: removed,
+          ...(short > 0 && method ? { payDifference: method } : {}),
+        }),
+      });
+      onPaid(r.receipt);
+    } catch (e) {
+      busyRef.current = false;
+      setBusy(false);
+      if (e instanceof ApiError) {
+        const pin = formatPin(order.pin);
+        switch (e.code) {
+          case "already_paid":
+            return onGone({
+              title: `PIN ${pin} was already paid at ${clock(String(e.body.paidAt))}`,
+              body: "Nothing more has been charged.",
+            });
+          case "expired":
+            return onGone({
+              title: `Order expired at ${clock(String(e.body.expiredAt))}`,
+              body: "The food was released and nothing was charged. The student can order again.",
+            });
+          case "cancelled":
+          case "not_found":
+            return onGone({
+              title: `PIN ${pin} was cancelled`,
+              body: "The student cancelled this order. Nothing has been charged.",
+            });
+          case "balance_too_low":
+            setBalance(Number(e.body.balancePesewas));
+            return setError("The balance changed since this screen opened. Check it below.");
+        }
+      }
+      setError("The charge didn't go through. Nothing has been charged. Press Enter to try again.");
+    }
+  }
+
+  useKeys((e) => {
+    if (e.key === "Escape" && !busyRef.current) {
+      e.preventDefault();
+      onBack();
+    } else if (e.key === "Enter") {
+      // Don't let Enter also "click" a focused button: one charge per press.
+      e.preventDefault();
+      if (openedAt.current === null || Date.now() - openedAt.current < ENTER_GRACE_MS) return;
+      void charge();
+    }
+  });
+
+  const toggleRemoved = (id: string) =>
+    setRemoved((r) => (r.includes(id) ? r.filter((x) => x !== id) : [...r, id]));
+
+  return (
+    <main className="screen-desk">
+      <header className="bar">
+        <h1 className="font-display text-bar font-bold">
+          Order #{order.ticket} · PIN {formatPin(order.pin)}
+        </h1>
+        <Chip tone="good">Found ✓</Chip>
+      </header>
+
+      <div className="grid grid-cols-2 gap-3">
+        <section className="card" aria-label="Student">
+          <p className="text-caption text-muted">Student</p>
+          <p className="text-bar font-semibold">
+            {order.student.name} · {maskedId(order.student.studentId)}
+          </p>
+        </section>
+        <section className="card" aria-label="Meal Plan balance">
+          <p className="text-caption text-muted">Meal Plan balance</p>
+          {short === 0 ? (
+            <p className="text-bar font-semibold text-good">{formatGhs(balance)} · enough ✓</p>
+          ) : (
+            <p className="text-bar font-semibold text-warn">
+              {formatGhs(balance)} · {formatGhs(short)} short
+            </p>
+          )}
+        </section>
+      </div>
+
+      <section className="card flex flex-col gap-2" aria-label="Items">
+        {order.items.map((i) => {
+          const isRemoved = removed.includes(i.itemId);
+          return (
+            <div key={i.itemId} className="flex min-h-8 items-center justify-between gap-3">
+              <span className={isRemoved ? "text-muted line-through" : ""}>{i.name} ×1</span>
+              <span className="flex items-center gap-3">
+                <span className={isRemoved ? "text-muted line-through" : ""}>
+                  {formatGhs(i.pricePesewas)}
+                </span>
+                {(short > 0 || isRemoved) && (
+                  <Button
+                    variant={isRemoved ? "secondary" : "danger"}
+                    onClick={() => toggleRemoved(i.itemId)}
+                    aria-label={isRemoved ? `Put ${i.name} back` : `Remove ${i.name}`}
+                  >
+                    {isRemoved ? "Undo" : "Remove"}
+                  </Button>
+                )}
+              </span>
+            </div>
+          );
+        })}
+        <div className="flex justify-between font-bold">
+          <span>Total</span>
+          <span>{formatGhs(total)}</span>
+        </div>
+      </section>
+
+      {short > 0 && (
+        <section
+          role="alert"
+          className="flex flex-col gap-3 rounded-card border-[1.5px] border-warn bg-warn-tint p-4"
+        >
+          <div>
+            <p className="text-body font-semibold text-warn">Balance too low</p>
+            <p className="text-caption">
+              The student is {formatGhs(short)} short. Remove items, or take the difference by cash
+              or mobile money.
+            </p>
+          </div>
+          <div className="flex gap-3" role="radiogroup" aria-label="Pay the difference by">
+            {(["cash", "momo"] as const).map((m) => (
+              <button
+                key={m}
+                role="radio"
+                aria-checked={method === m}
+                onClick={() => setMethod(method === m ? null : m)}
+                className={`min-h-11 rounded-button border-[1.5px] px-4 font-bold focus-visible:outline-2 focus-visible:outline-info ${
+                  method === m ? "border-ink bg-ink text-on-dark" : "border-line-strong bg-surface"
+                }`}
+              >
+                {method === m ? "✓ " : ""}Pay {formatGhs(short)} by {m === "cash" ? "cash" : "MoMo"}
+              </button>
+            ))}
+          </div>
+        </section>
+      )}
+
+      {error && (
+        <p role="alert" className="text-body font-semibold text-warn">
+          {error}
+        </p>
+      )}
+      <p className="text-caption text-muted">Check the name with the student before charging.</p>
+
+      <div className="flex-1" />
+      <div className="flex gap-3">
+        <Button variant="secondary" onClick={onBack} disabled={busy}>
+          Back (Esc)
+        </Button>
+        <Button className="flex-1" onClick={charge} disabled={!canCharge || busy} aria-busy={busy}>
+          {busy
+            ? "Charging…"
+            : short > 0
+              ? `Charge ${formatGhs(total - short)} + ${formatGhs(short)} by ${method === "momo" ? "MoMo" : method === "cash" ? "cash" : "…"} ↵`
+              : `Charge ${formatGhs(total)} and print coupon ↵`}
+        </Button>
+      </div>
+    </main>
+  );
+}

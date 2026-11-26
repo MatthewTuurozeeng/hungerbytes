@@ -103,3 +103,25 @@ body {
     transform: translateY(0);
   }
 }
+
+/* Coupon printing (F8): 80 mm receipt paper; only the coupon is printed. */
+@page {
+  size: 80mm auto;
+  margin: 4mm;
+}
+@media print {
+  body * {
+    visibility: hidden;
+  }
+  .print-coupon,
+  .print-coupon * {
+    visibility: visible;
+  }
+  .print-coupon {
+    position: absolute;
+    inset: 0 auto auto 0;
+    width: 72mm;
+    border: none;
+    padding: 0;
+  }
+}

@@ -103,6 +103,12 @@ export const orders = sqliteTable(
     cancelledAt: text("cancelled_at"),
     expiredAt: text("expired_at"),
     paymentMethod: text("payment_method", { enum: PAYMENT_METHODS }),
+    /**
+     * When the Meal Plan balance was too low at the counter (fix 13), the rest
+     * was paid by cash or mobile money: how much, and how.
+     */
+    differencePesewas: integer("difference_pesewas").notNull().default(0),
+    differenceMethod: text("difference_method", { enum: ["cash", "momo"] }),
   },
   (t) => [
     // A PIN and a ticket are each unique within a day. These also serve PIN lookups.

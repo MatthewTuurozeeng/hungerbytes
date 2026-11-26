@@ -239,7 +239,7 @@ CANCELLED and EXPIRED return the order's portions to stock.
 | `meal_plan_charges` | id, user_id, order_id **unique**, amount_pesewas, created_at |
 | `menu_items` | id, name, price_pesewas, active, sort, starting_portions |
 | `daily_stock` | date, item_id, portions_left, sold_out |
-| `orders` | id, date, ticket, pin, user_id (nullable for walk-up), status, total_pesewas, confirmed_at, called_at, paid_at, cancelled_at, expired_at, payment_method; `(date, pin)` and `(date, ticket)` **unique** |
+| `orders` | id, date, ticket, pin, user_id (nullable for walk-up), status, total_pesewas, confirmed_at, called_at, paid_at, cancelled_at, expired_at, payment_method, difference_pesewas, difference_method (cash/MoMo top-up when the balance was too low); `(date, pin)` and `(date, ticket)` **unique** |
 | `order_items` | order_id, item_id, qty (always 1 for Meal Plan orders; walk-ups can buy more), price_pesewas |
 | `settings` | key, value (`queueTriggerMinutes`, `callAtPeopleLeft`, `holdMinutes`, `holdAfterCallMinutes`, `defaultServiceSeconds`) |
 | `push_subscriptions` | user_id, endpoint, p256dh, auth, created_at |
@@ -266,8 +266,8 @@ All routes are under `/api`. Requests and responses are validated with the Zod s
 | `DELETE /orders/current` | student | Cancel |
 | `GET /counter/orders/by-pin/:pin` | counter | Find order + live balance re-check |
 | `GET /counter/orders/search?name=` | counter | Find by name (F3) |
-| `POST /counter/orders/:id/charge` | counter | Charge once (idempotent on order ID) + timing log |
-| `POST /counter/orders/:id/reprint` | counter | Log a reprint |
+| `POST /counter/orders/:id/charge` | counter | Charge once (idempotent on order ID) + timing log; can remove items or take the difference by cash/MoMo when the balance is too low |
+| `POST /counter/orders/:id/printed` · `POST /counter/orders/:id/reprint` | counter | Log the coupon print / a reprint |
 | `POST /counter/walkup` | counter | Walk-up order + payment method |
 | `GET /kitchen/stock` · `POST /kitchen/stock/:itemId` | kitchen | Read stock; add portions, take portions off (−1), set count, sold out, undo |
 | `GET /admin/settings` · `PUT /admin/settings` | admin | Queue and expiry settings |

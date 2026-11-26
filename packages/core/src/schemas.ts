@@ -30,6 +30,17 @@ export const PinParam = z.object({
     .pipe(z.string().regex(/^\d{5}$/, "PIN is 5 digits")),
 });
 export const NameSearchQuery = z.object({ name: z.string().trim().min(2).max(64) });
+/** GET /counter/orders/by-pin/:pin. `typedAt` is when the cashier typed the first digit. */
+export const FindByPinQuery = z.object({ typedAt: z.iso.datetime().optional() });
+
+/**
+ * POST /counter/orders/:id/charge. When the balance is too low (fix 13), the
+ * cashier can remove items, or have the student pay the difference by cash or MoMo.
+ */
+export const ChargeBody = z.object({
+  removeItemIds: z.array(itemId).max(20).default([]),
+  payDifference: z.enum(["cash", "momo"]).optional(),
+});
 
 export const WalkupBody = z.object({
   items: z
@@ -80,6 +91,7 @@ export const PushUnsubscribeBody = z.object({ endpoint: z.url() });
 export type LoginBody = z.infer<typeof LoginBody>;
 export type OrderBody = z.infer<typeof OrderBody>;
 export type WalkupBody = z.infer<typeof WalkupBody>;
+export type ChargeBody = z.infer<typeof ChargeBody>;
 export type StockActionBody = z.infer<typeof StockActionBody>;
 export type SettingsBody = z.infer<typeof SettingsBody>;
 export type MenuItemCreateBody = z.infer<typeof MenuItemCreateBody>;

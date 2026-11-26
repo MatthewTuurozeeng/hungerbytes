@@ -42,7 +42,10 @@ import {
   serviceSeconds,
   startStatus,
   take,
+  type ChargeBody,
+  type ChargeReceipt,
   type ConfirmError,
+  type CounterError,
   type CurrentOrder,
   type KitchenError,
   type KitchenItem,
@@ -59,6 +62,7 @@ import {
 import { DurableObject } from "cloudflare:workers";
 import { and, eq, inArray, sql } from "drizzle-orm";
 import { accraDate, getDb, schema, type Db } from "../db";
+import { SimulatedMealPlan } from "../mealplan/SimulatedMealPlan";
 
 /** Tags and attachment carried by every socket, so they survive hibernation. */
 interface SocketInfo {
@@ -115,6 +119,18 @@ export type EditResult =
       balancePesewas?: number;
     };
 
+export type ChargeResult =
+  | { ok: true; receipt: ChargeReceipt }
+  | {
+      ok: false;
+      error: CounterError;
+      itemId?: string;
+      paidAt?: string | null;
+      expiredAt?: string | null;
+      balancePesewas?: number;
+      totalPesewas?: number;
+    };
+
 export type CancelResult = { ok: true } | { ok: false; error: NoOrderError };
 
 export type KitchenActionResult =
@@ -125,6 +141,7 @@ export const HEARTBEAT_PONG = "pong";
 
 export class Hallmark extends DurableObject<Env> {
   private db: Db;
+  private mealPlan: SimulatedMealPlan;
   private date = "";
   private stock = new Map<string, StockEntry>();
   private menu = new Map<string, { name: string; pricePesewas: number }>();
@@ -141,6 +158,7 @@ export class Hallmark extends DurableObject<Env> {
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
     this.db = getDb(env.DB);
+    this.mealPlan = new SimulatedMealPlan(this.db);
     // Answer heartbeats without waking the object (free, and keeps idle costs at zero).
     ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair(HEARTBEAT_PING, HEARTBEAT_PONG));
     ctx.blockConcurrencyWhile(() => this.loadDay(accraDate()));
@@ -527,13 +545,10 @@ export class Hallmark extends DurableObject<Env> {
     error: "no_meal_plan" | "not_enough_balance";
     balancePesewas?: number;
   } | null> {
-    const [account] = await this.db
-      .select({ balance: schema.mealPlanAccounts.balancePesewas })
-      .from(schema.mealPlanAccounts)
-      .where(eq(schema.mealPlanAccounts.userId, userId));
-    if (!account) return { ok: false, error: "no_meal_plan" };
-    if (!canAffordItems(account.balance, items)) {
-      return { ok: false, error: "not_enough_balance", balancePesewas: account.balance };
+    const balance = await this.mealPlan.balance(userId);
+    if (balance === null) return { ok: false, error: "no_meal_plan" };
+    if (!canAffordItems(balance, items)) {
+      return { ok: false, error: "not_enough_balance", balancePesewas: balance };
     }
     return null;
   }
@@ -656,6 +671,123 @@ export class Hallmark extends DurableObject<Env> {
       deadline: now,
     });
     return { ok: true };
+  }
+
+  // ---- Counter (F8) ---------------------------------------------------------
+
+  /** Why an order that is not open cannot be charged: paid, expired, cancelled or unknown. */
+  private async notChargeable(orderId: string): Promise<ChargeResult & { ok: false }> {
+    const [row] = await this.db
+      .select({
+        status: schema.orders.status,
+        paidAt: schema.orders.paidAt,
+        expiredAt: schema.orders.expiredAt,
+      })
+      .from(schema.orders)
+      .where(and(eq(schema.orders.id, orderId), eq(schema.orders.date, this.date)));
+    switch (row?.status) {
+      case "PAID":
+      case "COLLECTED":
+        return { ok: false, error: "already_paid", paidAt: row.paidAt };
+      case "EXPIRED":
+        return { ok: false, error: "expired", expiredAt: row.expiredAt };
+      case "CANCELLED":
+        return { ok: false, error: "cancelled" };
+      default:
+        return { ok: false, error: "not_found" };
+    }
+  }
+
+  /**
+   * Charge an order at the counter (C2 → C3) and mark it PAID. The balance is
+   * read again here. If it is too low (fix 13), the cashier can remove items,
+   * or take the difference by cash or MoMo. A second charge for the same order
+   * is refused, and the unique order_id on meal_plan_charges would stop it anyway.
+   */
+  async charge(orderId: string, counterUserId: string, body: ChargeBody): Promise<ChargeResult> {
+    return this.exclusive(() => this.chargeNow(orderId, counterUserId, body));
+  }
+
+  private async chargeNow(
+    orderId: string,
+    counterUserId: string,
+    body: ChargeBody,
+  ): Promise<ChargeResult> {
+    await this.ensureToday();
+    const order = this.openOrders.get(orderId);
+    if (!order?.userId) return this.notChargeable(orderId);
+    const userId = order.userId;
+
+    const before = order.items.map((i) => i.itemId);
+    const missing = body.removeItemIds.find((id) => !before.includes(id));
+    if (missing) return { ok: false, error: "not_in_order", itemId: missing };
+    const items = order.items.filter((i) => !body.removeItemIds.includes(i.itemId));
+    if (items.length === 0) return { ok: false, error: "empty_order" };
+
+    const balance = await this.mealPlan.balance(userId);
+    if (balance === null) return { ok: false, error: "no_meal_plan" };
+    const total = orderTotal(items);
+    const mealPlanAmount = Math.min(total, balance);
+    const difference = total - mealPlanAmount;
+    if (difference > 0 && !body.payDifference) {
+      return { ok: false, error: "balance_too_low", balancePesewas: balance, totalPesewas: total };
+    }
+
+    const removed = body.removeItemIds;
+    const stock = release(Object.fromEntries(this.stock), removed);
+    const now = new Date().toISOString();
+
+    await this.db.batch([
+      ...this.mealPlan.chargeStatements(userId, orderId, mealPlanAmount, now),
+      this.db
+        .update(schema.orders)
+        .set({
+          status: "PAID",
+          paidAt: now,
+          totalPesewas: total,
+          differencePesewas: difference,
+          differenceMethod: difference > 0 ? body.payDifference : null,
+        })
+        .where(eq(schema.orders.id, orderId)),
+      ...removed.map((id) =>
+        this.db
+          .delete(schema.orderItems)
+          .where(and(eq(schema.orderItems.orderId, orderId), eq(schema.orderItems.itemId, id))),
+      ),
+      ...this.stockWrites(stock, removed),
+      this.db
+        .insert(schema.timingLog)
+        .values({ orderId, event: "charged", at: now, counterUserId }),
+    ]);
+
+    for (const id of removed) this.stock.set(id, { id, ...stock[id]! });
+    this.openOrders.delete(orderId);
+    this.chargeTimes.push(now);
+
+    if (removed.length) await this.broadcast("all", this.stockMessage());
+    await this.broadcast(["counter", "kitchen"], this.counterMessage());
+    await this.sendToUser(userId, {
+      t: "order",
+      status: "PAID",
+      ahead: 0,
+      waitSec: 0,
+      deadline: now,
+    });
+
+    return {
+      ok: true,
+      receipt: {
+        orderId,
+        ticket: order.ticket,
+        items: items.map((i) => ({ ...i, name: this.menu.get(i.itemId)?.name ?? i.itemId })),
+        totalPesewas: total,
+        mealPlanPesewas: mealPlanAmount,
+        differencePesewas: difference,
+        differenceMethod: difference > 0 ? (body.payDifference ?? null) : null,
+        newBalancePesewas: balance - mealPlanAmount,
+        paidAt: now,
+      },
+    };
   }
 
   private counterMessage(): Live {

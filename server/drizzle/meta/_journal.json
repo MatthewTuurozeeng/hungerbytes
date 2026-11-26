@@ -15,6 +15,13 @@
       "when": 1795708240660,
       "tag": "0001_login_attempts",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "6",
+      "when": 1795734569930,
+      "tag": "0002_counter_difference",
+      "breakpoints": true
     }
   ]
 }

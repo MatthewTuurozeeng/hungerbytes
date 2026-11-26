@@ -116,3 +116,41 @@ export interface CurrentOrder {
 /** Why POST /orders was refused. */
 export type ConfirmError =
   "has_open_order" | "unknown_item" | "sold_out" | "not_enough_balance" | "no_meal_plan";
+
+/** An order as the counter sees it on C2: who, what, and the balance right now. */
+export interface CounterOrder {
+  id: string;
+  ticket: number;
+  pin: string;
+  status: OrderStatus;
+  student: { name: string; studentId: string | null };
+  items: (OrderItem & { name: string })[];
+  totalPesewas: Pesewas;
+  /** Read at find time (the live re-check). */
+  balancePesewas: Pesewas;
+}
+
+/** POST /counter/orders/:id/charge succeeded (C3). */
+export interface ChargeReceipt {
+  orderId: string;
+  ticket: number;
+  items: (OrderItem & { name: string })[];
+  totalPesewas: Pesewas;
+  /** Taken from the Meal Plan. Less than the total if the difference was paid. */
+  mealPlanPesewas: Pesewas;
+  differencePesewas: Pesewas;
+  differenceMethod: "cash" | "momo" | null;
+  newBalancePesewas: Pesewas;
+  paidAt: IsoTime;
+}
+
+/** Why the counter could not find or charge an order (C5). */
+export type CounterError =
+  | "not_found"
+  | "expired"
+  | "already_paid"
+  | "cancelled"
+  | "balance_too_low"
+  | "empty_order"
+  | "not_in_order"
+  | "no_meal_plan";
