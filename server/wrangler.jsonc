@@ -2,7 +2,7 @@
   "$schema": "../node_modules/wrangler/config-schema.json",
   "name": "hungerbytes",
   "main": "src/index.ts",
-  "compatibility_date": "2026-11-01",
+  "compatibility_date": "2026-08-22",
   "observability": { "enabled": true },
   "assets": {
     "directory": "../client/dist",

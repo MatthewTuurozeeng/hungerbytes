@@ -1,0 +1,166 @@
+/**
+ * D1 tables (README section 7). Change this file, then `npm run db:generate -w server`
+ * to write a migration. Never edit production tables by hand.
+ *
+ * Money is whole pesewas (integer). Times are UTC ISO strings (text).
+ * `date` columns are the Accra calendar day, "YYYY-MM-DD".
+ */
+import { ORDER_STATUSES, PAYMENT_METHODS, ROLES } from "@hungerbytes/core";
+import { sql } from "drizzle-orm";
+import {
+  index,
+  integer,
+  primaryKey,
+  sqliteTable,
+  text,
+  uniqueIndex,
+} from "drizzle-orm/sqlite-core";
+
+const now = sql`(strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))`;
+
+export const users = sqliteTable("users", {
+  id: text("id").primaryKey(),
+  username: text("username").notNull().unique(),
+  displayName: text("display_name").notNull(),
+  studentId: text("student_id"),
+  role: text("role", { enum: ROLES }).notNull(),
+  passwordHash: text("password_hash").notNull(),
+  salt: text("salt").notNull(),
+  createdAt: text("created_at").notNull().default(now),
+});
+
+export const sessions = sqliteTable(
+  "sessions",
+  {
+    tokenHash: text("token_hash").primaryKey(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    expiresAt: text("expires_at").notNull(),
+  },
+  (t) => [index("sessions_user_idx").on(t.userId)],
+);
+
+/** The simulated Meal Plan (MealPlanService). One row per student. */
+export const mealPlanAccounts = sqliteTable("meal_plan_accounts", {
+  userId: text("user_id")
+    .primaryKey()
+    .references(() => users.id, { onDelete: "cascade" }),
+  balancePesewas: integer("balance_pesewas").notNull(),
+});
+
+/** The unique order_id makes charging an order twice impossible. */
+export const mealPlanCharges = sqliteTable("meal_plan_charges", {
+  id: text("id").primaryKey(),
+  userId: text("user_id")
+    .notNull()
+    .references(() => users.id),
+  orderId: text("order_id")
+    .notNull()
+    .unique()
+    .references(() => orders.id),
+  amountPesewas: integer("amount_pesewas").notNull(),
+  createdAt: text("created_at").notNull().default(now),
+});
+
+export const menuItems = sqliteTable("menu_items", {
+  id: text("id").primaryKey(),
+  name: text("name").notNull(),
+  pricePesewas: integer("price_pesewas").notNull(),
+  active: integer("active", { mode: "boolean" }).notNull().default(true),
+  sort: integer("sort").notNull().default(0),
+  /** Portions each day starts with (A1 menu management). */
+  startingPortions: integer("starting_portions").notNull().default(30),
+});
+
+export const dailyStock = sqliteTable(
+  "daily_stock",
+  {
+    date: text("date").notNull(),
+    itemId: text("item_id")
+      .notNull()
+      .references(() => menuItems.id),
+    portionsLeft: integer("portions_left").notNull(),
+    soldOut: integer("sold_out", { mode: "boolean" }).notNull().default(false),
+  },
+  (t) => [primaryKey({ columns: [t.date, t.itemId] })],
+);
+
+export const orders = sqliteTable(
+  "orders",
+  {
+    id: text("id").primaryKey(),
+    date: text("date").notNull(),
+    ticket: integer("ticket").notNull(),
+    pin: text("pin").notNull(),
+    /** Null for walk-up orders. */
+    userId: text("user_id").references(() => users.id),
+    status: text("status", { enum: ORDER_STATUSES }).notNull(),
+    totalPesewas: integer("total_pesewas").notNull(),
+    confirmedAt: text("confirmed_at").notNull(),
+    calledAt: text("called_at"),
+    paidAt: text("paid_at"),
+    cancelledAt: text("cancelled_at"),
+    expiredAt: text("expired_at"),
+    paymentMethod: text("payment_method", { enum: PAYMENT_METHODS }),
+  },
+  (t) => [
+    // A PIN and a ticket are each unique within a day. These also serve PIN lookups.
+    uniqueIndex("orders_date_pin_uq").on(t.date, t.pin),
+    uniqueIndex("orders_date_ticket_uq").on(t.date, t.ticket),
+    index("orders_date_status_idx").on(t.date, t.status),
+    index("orders_user_date_idx").on(t.userId, t.date),
+  ],
+);
+
+export const orderItems = sqliteTable(
+  "order_items",
+  {
+    orderId: text("order_id")
+      .notNull()
+      .references(() => orders.id, { onDelete: "cascade" }),
+    itemId: text("item_id")
+      .notNull()
+      .references(() => menuItems.id),
+    /** Always 1 for Meal Plan orders; walk-ups can buy more. */
+    qty: integer("qty").notNull().default(1),
+    pricePesewas: integer("price_pesewas").notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.orderId, t.itemId] })],
+);
+
+/** Admin settings as key/value. Keys are the fields of core's `Settings`. */
+export const settings = sqliteTable("settings", {
+  key: text("key").primaryKey(),
+  value: text("value").notNull(),
+});
+
+export const pushSubscriptions = sqliteTable(
+  "push_subscriptions",
+  {
+    endpoint: text("endpoint").primaryKey(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    p256dh: text("p256dh").notNull(),
+    auth: text("auth").notNull(),
+    createdAt: text("created_at").notNull().default(now),
+  },
+  (t) => [index("push_user_idx").on(t.userId)],
+);
+
+export const TIMING_EVENTS = ["pin_typed", "found", "charged", "printed", "reprinted"] as const;
+
+export const timingLog = sqliteTable(
+  "timing_log",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    orderId: text("order_id")
+      .notNull()
+      .references(() => orders.id),
+    event: text("event", { enum: TIMING_EVENTS }).notNull(),
+    at: text("at").notNull(),
+    counterUserId: text("counter_user_id").references(() => users.id),
+  },
+  (t) => [index("timing_order_idx").on(t.orderId), index("timing_at_idx").on(t.at)],
+);

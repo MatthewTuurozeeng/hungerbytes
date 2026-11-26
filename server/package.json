@@ -8,15 +8,25 @@
     "deploy": "wrangler deploy",
     "typecheck": "tsc -p .",
     "test": "vitest run",
-    "cf-typegen": "wrangler types"
+    "cf-typegen": "wrangler types",
+    "db:generate": "drizzle-kit generate",
+    "db:migrate:local": "wrangler d1 migrations apply hungerbytes --local",
+    "db:migrate:remote": "wrangler d1 migrations apply hungerbytes --remote",
+    "db:seed:local": "tsx seed/run.ts --local",
+    "db:seed:remote": "tsx seed/run.ts --remote",
+    "db:query:local": "wrangler d1 execute hungerbytes --local --command"
   },
   "dependencies": {
     "@hungerbytes/core": "*",
+    "drizzle-orm": "^0.45.4",
     "hono": "^4.13.22"
   },
   "devDependencies": {
+    "@cloudflare/vitest-pool-workers": "^0.23.0",
+    "drizzle-kit": "^0.31.11",
+    "tsx": "^4.23.15",
     "typescript": "^6.0.3",
-    "vitest": "^5.1.1",
+    "vitest": "^4.1.12",
     "wrangler": "^4.168.0"
   }
 }

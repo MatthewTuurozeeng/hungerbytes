@@ -237,13 +237,13 @@ CANCELLED and EXPIRED return the order's portions to stock.
 | `sessions` | token_hash, user_id, expires_at |
 | `meal_plan_accounts` | user_id, balance_pesewas |
 | `meal_plan_charges` | id, user_id, order_id **unique**, amount_pesewas, created_at |
-| `menu_items` | id, name, price_pesewas, active, sort |
+| `menu_items` | id, name, price_pesewas, active, sort, starting_portions |
 | `daily_stock` | date, item_id, portions_left, sold_out |
-| `orders` | id, date, ticket, pin, user_id (nullable for walk-up), status, total_pesewas, confirmed_at, called_at, paid_at, cancelled_at, expired_at, payment_method |
-| `order_items` | order_id, item_id, qty (always 1 for Meal Plan orders), price_pesewas |
+| `orders` | id, date, ticket, pin, user_id (nullable for walk-up), status, total_pesewas, confirmed_at, called_at, paid_at, cancelled_at, expired_at, payment_method; `(date, pin)` and `(date, ticket)` **unique** |
+| `order_items` | order_id, item_id, qty (always 1 for Meal Plan orders; walk-ups can buy more), price_pesewas |
 | `settings` | key, value (`queueTriggerMinutes`, `callAtPeopleLeft`, `holdMinutes`, `holdAfterCallMinutes`, `defaultServiceSeconds`) |
 | `push_subscriptions` | user_id, endpoint, p256dh, auth, created_at |
-| `timing_log` | id, order_id, event (`pin_typed`, `found`, `charged`, `printed`), at, counter_user_id |
+| `timing_log` | id, order_id, event (`pin_typed`, `found`, `charged`, `printed`, `reprinted`), at, counter_user_id |
 
 **Money is stored as whole pesewas (integers)**, never floating point. GH₵ 15.00 = `1500`.
 
@@ -353,6 +353,8 @@ npm run dev
 | `npm run rush` | Run the lunch-rush simulator against local |
 | `npm run db:generate -w server` | Generate a migration from the Drizzle schema |
 | `npm run db:migrate:local -w server` / `db:migrate:remote` | Apply migrations |
+| `npm run db:seed:local -w server` / `db:seed:remote` | Load demo data (safe to rerun; only adds what is missing) |
+| `npm run db:query:local -w server "SELECT …"` | Run SQL against the local database |
 | `npm run deploy` | Build the web app and deploy the Worker |
 
 ---
