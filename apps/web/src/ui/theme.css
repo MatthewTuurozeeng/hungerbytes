@@ -1,0 +1,95 @@
+/*
+  HungerBytes theme for Tailwind CSS v4, from HungerBytes_Dev_Handoff/styles/globals.css.
+  Adapted for Vite: fonts come from @fontsource (see src/main.tsx) instead of next/font,
+  so --font-space-grotesk and --font-inter are defined here.
+*/
+@import "tailwindcss";
+
+:root {
+  --font-space-grotesk: "Space Grotesk";
+  --font-inter: "Inter";
+}
+
+@theme {
+  /* Colours (Figma collection: "HungerBytes colors") */
+  --color-app: #fbf8f2; /* bg/app */
+  --color-surface: #ffffff; /* bg/surface */
+  --color-disabled: #f1ece3; /* bg/disabled */
+  --color-ink: #1e2b26; /* text/primary (also Primary button fill) */
+  --color-muted: #6a7570; /* text/muted */
+  --color-on-dark: #ffffff; /* text/on-dark */
+  --color-line: #ece4d6; /* border/default */
+  --color-line-strong: #8a8273; /* border/strong */
+  --color-brand: #d9651e; /* brand/orange: logo and notification icon only */
+  --color-good: #256b4d; /* status/good */
+  --color-good-tint: #e7f0e9; /* status/good-tint */
+  --color-warn: #9c4515; /* status/warn */
+  --color-warn-tint: #fbe9dd; /* status/warn-tint */
+  --color-info: #2b63c6; /* accent/blue */
+  --color-plate: #f3e2c7; /* food/plate */
+
+  /* Fonts */
+  --font-display: var(--font-space-grotesk), system-ui, sans-serif;
+  --font-sans: var(--font-inter), system-ui, sans-serif;
+
+  /* Text styles (size / line-height). Weight is set with font-bold etc. */
+  --text-pin: 54px;
+  --text-pin--line-height: 1.25; /* Display/PIN, Space Grotesk Bold */
+  --text-number: 34px;
+  --text-number--line-height: 1.25; /* Heading/Number */
+  --text-screen: 22px;
+  --text-screen--line-height: 1.25; /* Heading/Screen */
+  --text-bar: 18px;
+  --text-bar--line-height: 1.25; /* Heading/Bar */
+  --text-body: 15px;
+  --text-body--line-height: 1.25; /* Body/Regular, Body/Strong, Label/Button */
+  --text-caption: 13px;
+  --text-caption--line-height: 1.25; /* Caption */
+
+  /* Radius */
+  --radius-button: 13px;
+  --radius-card: 14px;
+  --radius-chip: 14px;
+}
+
+/* Base */
+html {
+  background: var(--color-app);
+  color: var(--color-ink);
+}
+body {
+  font-family: var(--font-sans);
+  font-size: 15px;
+  line-height: 1.25;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* Shared building blocks, matching the Figma components */
+@layer components {
+  /* Card: white box with 1.5px border, used for balance, order summary, settings rows */
+  .card {
+    @apply bg-surface rounded-card p-4;
+    border: 1.5px solid var(--color-line);
+  }
+
+  /* Phone screen: S1–S8. 390px design width; padding 16 / 20 / 28 / 20; 12px between blocks */
+  .screen-phone {
+    @apply min-h-dvh flex flex-col gap-3 bg-app px-5 pt-4 pb-7 mx-auto w-full max-w-[430px];
+  }
+
+  /* Counter desktop: C1–C5. 1100 x 580 design; 36px padding; header then 1px divider */
+  .screen-desk {
+    @apply min-h-dvh flex flex-col gap-5 bg-app p-9;
+  }
+
+  /* Kitchen tablet / admin: K1, A1. 620 x 640 design; 36px padding */
+  .screen-tablet {
+    @apply min-h-dvh flex flex-col gap-3 bg-app p-9 mx-auto w-full max-w-[720px];
+  }
+
+  /* Header row used on desktop/tablet: title left, chip right, divider below */
+  .bar {
+    @apply flex items-center justify-between pb-5;
+    border-bottom: 1px solid var(--color-line);
+  }
+}

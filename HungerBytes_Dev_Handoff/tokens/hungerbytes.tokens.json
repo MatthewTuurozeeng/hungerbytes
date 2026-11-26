@@ -1,0 +1,75 @@
+{
+  "$description": "HungerBytes design tokens, read from the Figma file's 'HungerBytes colors' collection and local text styles. DTCG format.",
+  "color": {
+    "$type": "color",
+    "bg": {
+      "app":      { "$value": "#FBF8F2", "$description": "Page background (cream)" },
+      "surface":  { "$value": "#FFFFFF", "$description": "Cards, inputs, secondary buttons" },
+      "disabled": { "$value": "#F1ECE3", "$description": "Sold-out rows, disabled areas" }
+    },
+    "text": {
+      "primary": { "$value": "#1E2B26", "$description": "Main text; also the Primary button fill" },
+      "muted":   { "$value": "#6A7570", "$description": "Captions, helper text" },
+      "on-dark": { "$value": "#FFFFFF", "$description": "Text on dark or green buttons" }
+    },
+    "border": {
+      "default": { "$value": "#ECE4D6", "$description": "Card borders, dividers" },
+      "strong":  { "$value": "#8A8273", "$description": "Secondary button outline, input border" }
+    },
+    "brand": {
+      "orange": { "$value": "#D9651E", "$description": "Logo 'Bytes' and notification icon only. Not for text under 24px." }
+    },
+    "status": {
+      "good":      { "$value": "#256B4D", "$description": "Success, Added, Paid, Food held" },
+      "good-tint": { "$value": "#E7F0E9" },
+      "warn":      { "$value": "#9C4515", "$description": "Errors, Sold out, Remove, Cancel" },
+      "warn-tint": { "$value": "#FBE9DD" }
+    },
+    "accent": {
+      "blue": { "$value": "#2B63C6", "$description": "Links, info chip, queue count" }
+    },
+    "food": {
+      "plate": { "$value": "#F3E2C7", "$description": "Dish thumbnail background" }
+    }
+  },
+  "font": {
+    "family": {
+      "$type": "fontFamily",
+      "display": { "$value": ["Space Grotesk", "system-ui", "sans-serif"] },
+      "body":    { "$value": ["Inter", "system-ui", "sans-serif"] }
+    }
+  },
+  "typography": {
+    "$type": "typography",
+    "display-pin":    { "$value": { "fontFamily": "{font.family.display}", "fontWeight": 700, "fontSize": "54px", "lineHeight": 1.25, "letterSpacing": "0px" }, "$description": "Order PIN on S5 and C1" },
+    "heading-number": { "$value": { "fontFamily": "{font.family.display}", "fontWeight": 700, "fontSize": "34px", "lineHeight": 1.25, "letterSpacing": "0px" }, "$description": "Balance, queue count" },
+    "heading-screen": { "$value": { "fontFamily": "{font.family.display}", "fontWeight": 700, "fontSize": "22px", "lineHeight": 1.25, "letterSpacing": "0px" }, "$description": "Screen titles" },
+    "heading-bar":    { "$value": { "fontFamily": "{font.family.display}", "fontWeight": 700, "fontSize": "18px", "lineHeight": 1.25, "letterSpacing": "0px" }, "$description": "Desktop header bar titles" },
+    "body-strong":    { "$value": { "fontFamily": "{font.family.body}", "fontWeight": 600, "fontSize": "15px", "lineHeight": 1.25, "letterSpacing": "0px" } },
+    "body":           { "$value": { "fontFamily": "{font.family.body}", "fontWeight": 400, "fontSize": "15px", "lineHeight": 1.25, "letterSpacing": "0px" } },
+    "label-button":   { "$value": { "fontFamily": "{font.family.body}", "fontWeight": 700, "fontSize": "15px", "lineHeight": 1.25, "letterSpacing": "0px" } },
+    "caption":        { "$value": { "fontFamily": "{font.family.body}", "fontWeight": 400, "fontSize": "13px", "lineHeight": 1.25, "letterSpacing": "0px" } }
+  },
+  "radius": {
+    "$type": "dimension",
+    "button": { "$value": "13px" },
+    "card":   { "$value": "14px" },
+    "chip":   { "$value": "14px", "$description": "Pill: chips are 26px tall" },
+    "phone":  { "$value": "28px", "$description": "Prototype frame corner only; not used in the app" }
+  },
+  "space": {
+    "$type": "dimension",
+    "1": { "$value": "4px" },
+    "2": { "$value": "8px" },
+    "2_5": { "$value": "10px", "$description": "Dish row padding and gap; chip horizontal padding" },
+    "3": { "$value": "12px", "$description": "Button vertical padding; gap between cards" },
+    "4": { "$value": "16px", "$description": "Button horizontal padding" },
+    "5": { "$value": "20px", "$description": "Phone screen side padding" },
+    "7": { "$value": "28px", "$description": "Phone screen bottom padding" },
+    "9": { "$value": "36px", "$description": "Desktop/tablet screen padding" }
+  },
+  "border-width": {
+    "$type": "dimension",
+    "default": { "$value": "1.5px", "$description": "Cards, outlined buttons" }
+  }
+}
