@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from "react";
-import { useLocation, useNavigate } from "react-router";
+import { Link, useLocation, useNavigate } from "react-router";
 import { ApiError } from "../lib/api";
 import { HOME, useSession } from "../lib/session";
 import { Button } from "../ui";
@@ -36,7 +36,13 @@ export function S1Login() {
   }
 
   return (
-    <main className="screen-phone justify-center">
+    <main className="screen-phone relative justify-center">
+      <Link
+        to="/"
+        className="absolute top-4 left-5 inline-flex min-h-11 items-center gap-1 rounded-button px-2 text-body font-semibold text-muted hover:text-ink focus-visible:outline-2 focus-visible:outline-info"
+      >
+        ← HungerBytes
+      </Link>
       <form onSubmit={submit} className="flex flex-col gap-3" noValidate>
         <h1 className="text-center font-display text-[40px] leading-tight font-bold">
           Hunger<span className="text-brand">Bytes</span>

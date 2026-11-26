@@ -1,0 +1,792 @@
+import type { ReactNode } from "react";
+import { Link } from "react-router";
+
+/**
+ * The public landing page at "/" for anyone signed out. Signed-in students
+ * land on S2 instead. Brand rules (design hand-off): cream, ink and green;
+ * orange only in the logo and the notification icon.
+ */
+export default function Landing() {
+  return (
+    <div className="landing min-h-dvh bg-app text-ink">
+      <a
+        href="#main"
+        className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50 focus:rounded-button focus:bg-ink focus:px-4 focus:py-2 focus:text-on-dark"
+      >
+        Skip to content
+      </a>
+      <SiteHeader />
+      <main id="main">
+        <Hero />
+        <HowItWorks />
+        <ForStudents />
+        <ForStaff />
+        <Promises />
+        <Faq />
+        <ClosingCta />
+      </main>
+      <SiteFooter />
+    </div>
+  );
+}
+
+/* ---------------------------------------------------------------------------
+ * Building blocks
+ * ------------------------------------------------------------------------- */
+
+function Container({ children, className = "" }: { children: ReactNode; className?: string }) {
+  return <div className={`mx-auto w-full max-w-6xl px-5 md:px-8 ${className}`}>{children}</div>;
+}
+
+export function Wordmark({ className = "" }: { className?: string }) {
+  return (
+    <span className={`inline-flex items-center gap-2 font-display font-bold ${className}`}>
+      <LogoMark />
+      <span>
+        Hunger<span className="text-brand">Bytes</span>
+      </span>
+    </span>
+  );
+}
+
+function LogoMark() {
+  return (
+    <svg viewBox="0 0 32 32" className="size-8 shrink-0" aria-hidden>
+      <rect width="32" height="32" rx="9" fill="#1E2B26" />
+      <path d="M7 15h18a9 9 0 0 1-18 0Z" fill="#FBF8F2" />
+      <path d="M11 25h10" stroke="#FBF8F2" strokeWidth="2" strokeLinecap="round" />
+      <circle cx="21.5" cy="9" r="2.5" fill="#D9651E" />
+    </svg>
+  );
+}
+
+function Eyebrow({ children, dark = false }: { children: ReactNode; dark?: boolean }) {
+  return (
+    <p
+      className={`text-caption font-semibold tracking-[0.14em] uppercase ${dark ? "text-good-tint" : "text-good"}`}
+    >
+      {children}
+    </p>
+  );
+}
+
+function SectionTitle({
+  eyebrow,
+  title,
+  lead,
+  dark = false,
+  id,
+}: {
+  eyebrow: string;
+  title: ReactNode;
+  lead?: ReactNode;
+  dark?: boolean;
+  id: string;
+}) {
+  return (
+    <div className="flex max-w-2xl flex-col gap-3">
+      <Eyebrow dark={dark}>{eyebrow}</Eyebrow>
+      <h2
+        id={id}
+        className="font-display text-[32px] leading-[1.1] font-bold tracking-tight md:text-[42px]"
+      >
+        {title}
+      </h2>
+      {lead && (
+        <p className={`text-[17px] leading-relaxed ${dark ? "text-white/75" : "text-muted"}`}>
+          {lead}
+        </p>
+      )}
+    </div>
+  );
+}
+
+const ctaBase =
+  "inline-flex min-h-12 items-center justify-center gap-2 rounded-button px-6 text-body font-bold transition " +
+  "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-info";
+
+function PrimaryCta({ children, to = "/login" }: { children: ReactNode; to?: string }) {
+  return (
+    <Link to={to} className={`${ctaBase} bg-ink text-on-dark hover:bg-ink/90`}>
+      {children}
+    </Link>
+  );
+}
+
+/* ---------------------------------------------------------------------------
+ * Header
+ * ------------------------------------------------------------------------- */
+
+const NAV = [
+  ["#how-it-works", "How it works"],
+  ["#students", "Students"],
+  ["#staff", "Staff"],
+  ["#faq", "FAQ"],
+] as const;
+
+function SiteHeader() {
+  return (
+    <header className="sticky top-0 z-40 border-b border-line/80 bg-app/85 backdrop-blur-md">
+      <Container className="flex h-16 items-center justify-between gap-6">
+        <Link to="/" className="rounded-button focus-visible:outline-2 focus-visible:outline-info">
+          <Wordmark className="text-bar" />
+        </Link>
+        <nav aria-label="Main" className="hidden md:block">
+          <ul className="flex items-center gap-8">
+            {NAV.map(([href, label]) => (
+              <li key={href}>
+                <a
+                  href={href}
+                  className="text-body font-semibold text-ink/75 transition hover:text-ink focus-visible:rounded focus-visible:outline-2 focus-visible:outline-info"
+                >
+                  {label}
+                </a>
+              </li>
+            ))}
+          </ul>
+        </nav>
+        <Link
+          to="/login"
+          className={`${ctaBase} min-h-10 bg-ink px-5 text-on-dark hover:bg-ink/90`}
+        >
+          Log in
+        </Link>
+      </Container>
+    </header>
+  );
+}
+
+/* ---------------------------------------------------------------------------
+ * Hero
+ * ------------------------------------------------------------------------- */
+
+function Hero() {
+  return (
+    <section aria-labelledby="hero-title" className="relative overflow-hidden">
+      {/* Soft plate-coloured glow behind the phone. */}
+      <div
+        aria-hidden
+        className="pointer-events-none absolute top-[-10%] right-[-20%] size-[720px] rounded-full bg-plate/60 blur-3xl md:right-[-8%]"
+      />
+      <Container className="relative grid items-center gap-14 py-16 md:grid-cols-[1.05fr_1fr] md:py-24">
+        <div className="flex flex-col gap-6">
+          <span className="inline-flex w-fit items-center gap-2 rounded-chip border border-line bg-surface px-3 py-1.5 text-caption font-semibold text-ink/80">
+            <span className="size-2 rounded-full bg-good" aria-hidden />
+            Hallmark Cafeteria · Ashesi University
+          </span>
+          <h1
+            id="hero-title"
+            className="font-display text-[44px] leading-[1.02] font-bold tracking-tight md:text-[64px]"
+          >
+            Lunch at Hallmark, <span className="text-good">without the line.</span>
+          </h1>
+          <p className="max-w-xl text-[18px] leading-relaxed text-muted">
+            Order from your phone, get a 5-digit PIN, and pay with your Meal Plan at the counter.
+            Keep studying. We tell you when it's your turn.
+          </p>
+          <div className="flex flex-wrap gap-3">
+            <PrimaryCta>
+              Log in to order <Arrow />
+            </PrimaryCta>
+            <a
+              href="#how-it-works"
+              className={`${ctaBase} border-[1.5px] border-line-strong bg-surface text-ink hover:bg-white`}
+            >
+              See how it works
+            </a>
+          </div>
+          <ul className="flex flex-wrap gap-x-6 gap-y-2 pt-2 text-caption font-semibold text-ink/75">
+            {["Charged to your Meal Plan", "Nothing to install", "Food held for you"].map((t) => (
+              <li key={t} className="flex items-center gap-1.5">
+                <Check className="size-4 text-good" />
+                {t}
+              </li>
+            ))}
+          </ul>
+        </div>
+        <PhoneMockup />
+      </Container>
+    </section>
+  );
+}
+
+/** An illustration of S5 on a phone, built from the app's own styles. */
+function PhoneMockup() {
+  return (
+    <div className="relative mx-auto w-full max-w-[340px]" aria-hidden>
+      <div className="rounded-[44px] bg-ink p-3 shadow-[0_40px_80px_-30px_rgba(30,43,38,0.55)]">
+        <div className="flex flex-col gap-3 overflow-hidden rounded-[34px] bg-app px-4 pt-4 pb-6">
+          <div className="flex items-center justify-between text-[11px] font-semibold">
+            <span>12:18</span>
+            <span className="h-5 w-20 rounded-full bg-ink" />
+            <span>5G</span>
+          </div>
+          <div className="flex items-center justify-between">
+            <p className="font-display text-[18px] font-bold">Order confirmed</p>
+            <span className="rounded-chip bg-good-tint px-2 py-0.5 text-[11px] font-semibold text-good">
+              Food held ✓
+            </span>
+          </div>
+          <div className="flex flex-col items-center rounded-card border-[1.5px] border-line bg-surface py-5">
+            <p className="text-[11px] text-muted">Your order PIN</p>
+            <p className="font-display text-[46px] leading-tight font-bold">482 19</p>
+          </div>
+          <div className="flex flex-col gap-1.5 rounded-card border-[1.5px] border-line bg-surface p-3 text-[13px]">
+            <div className="flex justify-between">
+              <span>Jollof rice</span>
+              <span>×1</span>
+            </div>
+            <div className="flex justify-between">
+              <span>Fried chicken</span>
+              <span>×1</span>
+            </div>
+            <div className="flex justify-between font-bold">
+              <span>At the counter</span>
+              <span>GH₵ 30.00</span>
+            </div>
+          </div>
+          <div className="flex items-center justify-between rounded-card border-[1.5px] border-line bg-surface p-3">
+            <div>
+              <p className="text-[11px] text-muted">People ahead of you</p>
+              <p className="font-display text-[28px] leading-none font-bold text-info">4</p>
+            </div>
+            <p className="text-[13px] font-semibold">About 2 min</p>
+          </div>
+          <div className="mt-2 rounded-button bg-ink py-2.5 text-center text-[13px] font-bold text-on-dark">
+            View my order
+          </div>
+        </div>
+      </div>
+
+      {/* The "come now" alert. */}
+      <div className="absolute -bottom-8 -left-4 w-[288px] rounded-2xl border border-line bg-surface/95 p-3 shadow-[0_20px_40px_-18px_rgba(30,43,38,0.45)] backdrop-blur motion-safe:animate-[float_6s_ease-in-out_infinite] md:-left-20">
+        <div className="flex items-start gap-3">
+          <span className="grid size-9 shrink-0 place-items-center rounded-[10px] bg-brand text-white">
+            <Bell className="size-5" />
+          </span>
+          <div className="min-w-0">
+            <p className="flex justify-between text-[11px] text-muted">
+              <span className="font-semibold text-ink">HungerBytes</span>
+              <span>now</span>
+            </p>
+            <p className="text-[13px] leading-snug font-semibold">3 people left. Come now.</p>
+            <p className="text-[12px] leading-snug text-muted">
+              Held until 12:44 · PIN <span className="whitespace-nowrap">482 19</span>
+            </p>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/* ---------------------------------------------------------------------------
+ * How it works
+ * ------------------------------------------------------------------------- */
+
+const STEPS = [
+  {
+    title: "Order on your phone",
+    body: "See today's menu with what's really left. Add only what your Meal Plan balance covers.",
+    icon: <Phone className="size-6" />,
+  },
+  {
+    title: "Get your PIN",
+    body: "Confirm and your food is held for you. You get a 5-digit PIN and your place in the queue.",
+    icon: <Ticket className="size-6" />,
+  },
+  {
+    title: "Come when called",
+    body: "When 3 people are left, we alert you. Show your PIN, the counter charges your Meal Plan, you collect.",
+    icon: <Bell className="size-6" />,
+  },
+];
+
+function HowItWorks() {
+  return (
+    <section
+      id="how-it-works"
+      aria-labelledby="how-title"
+      className="scroll-mt-20 border-y border-line bg-surface py-20 md:py-28"
+    >
+      <Container className="flex flex-col gap-12">
+        <SectionTitle
+          id="how-title"
+          eyebrow="How it works"
+          title="Three steps. No queue to stand in."
+          lead="The counter stays exactly as it is today: same desk, same printer, same coupon. Only the waiting moves to your phone."
+        />
+        <ol className="grid gap-5 md:grid-cols-3">
+          {STEPS.map((s, i) => (
+            <li
+              key={s.title}
+              className="relative flex flex-col gap-4 rounded-[20px] border-[1.5px] border-line bg-app p-7"
+            >
+              <div className="flex items-center justify-between">
+                <span className="grid size-12 place-items-center rounded-[14px] bg-ink text-on-dark">
+                  {s.icon}
+                </span>
+                <span className="font-display text-[44px] leading-none font-bold text-line">
+                  0{i + 1}
+                </span>
+              </div>
+              <h3 className="font-display text-[22px] font-bold">{s.title}</h3>
+              <p className="leading-relaxed text-muted">{s.body}</p>
+            </li>
+          ))}
+        </ol>
+      </Container>
+    </section>
+  );
+}
+
+/* ---------------------------------------------------------------------------
+ * For students
+ * ------------------------------------------------------------------------- */
+
+const STUDENT_FEATURES = [
+  {
+    title: "Your balance, always in view",
+    body: "Every screen shows what you'll have left. Dishes you can't afford say so before you try.",
+    icon: <Wallet className="size-5" />,
+  },
+  {
+    title: "Live portions",
+    body: "When the kitchen runs out, the menu changes on your phone within a second.",
+    icon: <Pulse className="size-5" />,
+  },
+  {
+    title: "A queue you don't stand in",
+    body: "Watch the people ahead of you count down from the library, the lab or your room.",
+    icon: <Users className="size-5" />,
+  },
+  {
+    title: "Change your mind",
+    body: "Swap a dish or cancel until you've paid. Your PIN and your place stay the same.",
+    icon: <Swap className="size-5" />,
+  },
+  {
+    title: "Food held for you",
+    body: "Your portions are set aside the moment you confirm, so nobody takes the last chicken.",
+    icon: <Shield className="size-5" />,
+  },
+  {
+    title: "Pay the way you do now",
+    body: "Charged to your Meal Plan at the counter. Nothing is taken online, nothing in advance.",
+    icon: <Card className="size-5" />,
+  },
+];
+
+function ForStudents() {
+  return (
+    <section id="students" aria-labelledby="students-title" className="scroll-mt-20 py-20 md:py-28">
+      <Container className="flex flex-col gap-12">
+        <SectionTitle
+          id="students-title"
+          eyebrow="For Meal Plan students"
+          title={
+            <>
+              Built for the 12:30 rush, <br className="hidden md:block" />
+              not the brochure.
+            </>
+          }
+          lead="Every screen was tested against what goes wrong at lunch today: guessing your balance, food running out mid-queue, and wrong orders at collection."
+        />
+        <ul className="grid gap-x-10 gap-y-10 sm:grid-cols-2 lg:grid-cols-3">
+          {STUDENT_FEATURES.map((f) => (
+            <li key={f.title} className="flex flex-col gap-3">
+              <span className="grid size-10 place-items-center rounded-[12px] bg-good-tint text-good">
+                {f.icon}
+              </span>
+              <h3 className="text-[17px] font-bold">{f.title}</h3>
+              <p className="leading-relaxed text-muted">{f.body}</p>
+            </li>
+          ))}
+        </ul>
+      </Container>
+    </section>
+  );
+}
+
+/* ---------------------------------------------------------------------------
+ * For staff
+ * ------------------------------------------------------------------------- */
+
+function ForStaff() {
+  return (
+    <section
+      id="staff"
+      aria-labelledby="staff-title"
+      className="scroll-mt-20 bg-ink py-20 text-on-dark md:py-28"
+    >
+      <Container className="flex flex-col gap-12">
+        <SectionTitle
+          id="staff-title"
+          dark
+          eyebrow="For Hallmark staff"
+          title="Faster at the counter. Calmer in the kitchen."
+          lead="Three screens, one live system. Staff sign in with the same page and land on their own tools."
+        />
+        <div className="grid gap-5 lg:grid-cols-3">
+          <StaffCard
+            title="Counter"
+            body="Type the PIN, check the name, press Enter. The Meal Plan is charged once and the coupon prints."
+            demo={
+              <div className="flex flex-col gap-3">
+                <div className="flex gap-1.5">
+                  {["4", "8", "2", "1", "9"].map((d, i) => (
+                    <Key key={i}>{d}</Key>
+                  ))}
+                  <Key wide>↵</Key>
+                </div>
+                <p className="text-caption text-white/70">
+                  Keyboard only · F3 find by name · F5 reprint
+                </p>
+              </div>
+            }
+          />
+          <StaffCard
+            title="Kitchen"
+            body="See portions left for every dish. Add a pan, fix a count, or mark sold out, and every phone updates."
+            demo={
+              <div className="flex items-center justify-between rounded-[12px] bg-white/8 px-3 py-2.5">
+                <span className="font-semibold">Fried chicken</span>
+                <span className="flex items-center gap-2">
+                  <span className="rounded-chip bg-warn-tint px-2 py-0.5 text-caption font-semibold text-warn">
+                    Low
+                  </span>
+                  <span className="font-semibold text-[#9DBBF0]">3 left</span>
+                  <span className="rounded-[10px] bg-good px-2.5 py-1 text-caption font-bold">
+                    +20
+                  </span>
+                </span>
+              </div>
+            }
+          />
+          <StaffCard
+            title="Admin"
+            body="Tune when the queue starts and when students are called, then export the timing log to measure the counter."
+            demo={
+              <div className="flex flex-col gap-2 text-caption">
+                {[
+                  ["Start the queue when the wait is over", "5 min"],
+                  ['Send "come now" at', "3 left"],
+                ].map(([k, v]) => (
+                  <div
+                    key={k}
+                    className="flex items-center justify-between rounded-[10px] bg-white/8 px-3 py-2"
+                  >
+                    <span className="text-white/80">{k}</span>
+                    <span className="font-bold">{v}</span>
+                  </div>
+                ))}
+              </div>
+            }
+          />
+        </div>
+      </Container>
+    </section>
+  );
+}
+
+function StaffCard({ title, body, demo }: { title: string; body: string; demo: ReactNode }) {
+  return (
+    <article className="flex flex-col gap-5 rounded-[20px] border border-white/12 bg-white/[0.04] p-7">
+      <div className="min-h-[92px]">{demo}</div>
+      <div className="flex flex-col gap-2">
+        <h3 className="font-display text-[22px] font-bold">{title}</h3>
+        <p className="leading-relaxed text-white/75">{body}</p>
+      </div>
+    </article>
+  );
+}
+
+function Key({ children, wide = false }: { children: ReactNode; wide?: boolean }) {
+  return (
+    <span
+      className={`grid h-11 place-items-center rounded-[10px] border border-white/20 bg-white/10 font-display text-[20px] font-bold shadow-[inset_0_-2px_0_rgba(0,0,0,0.35)] ${wide ? "w-14" : "w-10"}`}
+    >
+      {children}
+    </span>
+  );
+}
+
+/* ---------------------------------------------------------------------------
+ * Promises
+ * ------------------------------------------------------------------------- */
+
+const PROMISES = [
+  {
+    title: "Never charged twice",
+    body: "Each order can be charged once, by design. Pressing Enter twice changes nothing.",
+  },
+  {
+    title: "Nothing charged for no-shows",
+    body: "Unpaid food is released after 45 minutes, or 15 minutes after your alert, and you pay nothing.",
+  },
+  {
+    title: "Your place is yours",
+    body: "Editing your order keeps your ticket. Arriving early or late, the counter serves you by PIN.",
+  },
+];
+
+function Promises() {
+  return (
+    <section aria-labelledby="promises-title" className="py-20 md:py-28">
+      <Container className="grid gap-12 lg:grid-cols-[0.9fr_1.1fr] lg:gap-20">
+        <SectionTitle
+          id="promises-title"
+          eyebrow="Fair by design"
+          title="Rules you can count on at the busiest hour."
+          lead="The same rules run for every order, one at a time, so two students can never get the last portion or the same PIN."
+        />
+        <ul className="flex flex-col divide-y divide-line rounded-[20px] border-[1.5px] border-line bg-surface">
+          {PROMISES.map((p) => (
+            <li key={p.title} className="flex gap-4 p-6">
+              <span className="grid size-8 shrink-0 place-items-center rounded-full bg-good text-on-dark">
+                <Check className="size-4" />
+              </span>
+              <div className="flex flex-col gap-1">
+                <h3 className="text-[17px] font-bold">{p.title}</h3>
+                <p className="leading-relaxed text-muted">{p.body}</p>
+              </div>
+            </li>
+          ))}
+        </ul>
+      </Container>
+    </section>
+  );
+}
+
+/* ---------------------------------------------------------------------------
+ * FAQ
+ * ------------------------------------------------------------------------- */
+
+const FAQ = [
+  {
+    q: "Do I pay in the app?",
+    a: "No. Nothing is charged online. The cashier charges your Meal Plan when you show your PIN at the counter, exactly like today.",
+  },
+  {
+    q: "What if I can't make it?",
+    a: "Cancel from your order screen and your food goes back on the menu. If you don't come, your order is released automatically and nothing is charged.",
+  },
+  {
+    q: "Can I change my order?",
+    a: "Yes, until it's paid. Add or remove dishes and keep the same PIN and place in the queue.",
+  },
+  {
+    q: "How do I know when to come?",
+    a: "Your phone shows how many people are ahead of you, live. When 3 are left, you get a “come now” alert with how long your food is held.",
+  },
+  {
+    q: "I'm not on the Meal Plan. Can I still eat?",
+    a: "Of course. Walk up to the counter as usual and pay by cash or mobile money. You're served from the same food.",
+  },
+  {
+    q: "Who can log in?",
+    a: "Meal Plan students with their student ID, and Hallmark staff with the account the cafeteria gives them. Everyone uses the same login page.",
+  },
+];
+
+function Faq() {
+  return (
+    <section
+      id="faq"
+      aria-labelledby="faq-title"
+      className="scroll-mt-20 border-t border-line bg-surface py-20 md:py-28"
+    >
+      <Container className="grid gap-12 lg:grid-cols-[0.8fr_1.2fr] lg:gap-20">
+        <SectionTitle
+          id="faq-title"
+          eyebrow="Questions"
+          title="Good to know."
+          lead="Anything else, ask at the Hallmark counter."
+        />
+        <div className="flex flex-col divide-y divide-line border-y border-line">
+          {FAQ.map((f) => (
+            <details key={f.q} className="group py-5">
+              <summary className="flex cursor-pointer list-none items-center justify-between gap-6 rounded text-[17px] font-bold focus-visible:outline-2 focus-visible:outline-info [&::-webkit-details-marker]:hidden">
+                {f.q}
+                <span className="grid size-8 shrink-0 place-items-center rounded-full border-[1.5px] border-line text-ink transition group-open:rotate-45">
+                  <Plus className="size-4" />
+                </span>
+              </summary>
+              <p className="pt-3 pr-12 leading-relaxed text-muted">{f.a}</p>
+            </details>
+          ))}
+        </div>
+      </Container>
+    </section>
+  );
+}
+
+/* ---------------------------------------------------------------------------
+ * Closing call to action and footer
+ * ------------------------------------------------------------------------- */
+
+function ClosingCta() {
+  return (
+    <section aria-labelledby="cta-title" className="py-20 md:py-24">
+      <Container>
+        <div className="relative overflow-hidden rounded-[28px] bg-good px-8 py-14 text-on-dark md:px-16 md:py-20">
+          <div
+            aria-hidden
+            className="pointer-events-none absolute -right-24 -bottom-32 size-[420px] rounded-full bg-white/10"
+          />
+          <div className="relative flex flex-col items-start gap-6 md:flex-row md:items-center md:justify-between">
+            <div className="flex max-w-xl flex-col gap-3">
+              <h2
+                id="cta-title"
+                className="font-display text-[34px] leading-[1.08] font-bold tracking-tight md:text-[46px]"
+              >
+                Today's menu is waiting.
+              </h2>
+              <p className="text-[17px] text-white/85">
+                Log in with your student ID. Your Meal Plan is linked automatically.
+              </p>
+            </div>
+            <Link
+              to="/login"
+              className={`${ctaBase} bg-surface px-7 text-ink hover:bg-app focus-visible:outline-white`}
+            >
+              Log in to order <Arrow />
+            </Link>
+          </div>
+        </div>
+      </Container>
+    </section>
+  );
+}
+
+function SiteFooter() {
+  return (
+    <footer className="border-t border-line py-10">
+      <Container className="flex flex-col gap-6 md:flex-row md:items-center md:justify-between">
+        <div className="flex flex-col gap-2">
+          <Wordmark className="text-bar" />
+          <p className="text-caption text-muted">
+            Order online, get a PIN, pay at the counter. For Hallmark Cafeteria.
+          </p>
+        </div>
+        <div className="flex flex-col gap-1 text-caption text-muted md:items-end">
+          <p>Team HungerBytes · CS 314 Human-Computer Interaction</p>
+          <p>Ashesi University</p>
+        </div>
+      </Container>
+    </footer>
+  );
+}
+
+/* ---------------------------------------------------------------------------
+ * Icons (24 px grid, drawn with the current text colour)
+ * ------------------------------------------------------------------------- */
+
+function Icon({ className, children }: { className?: string; children: ReactNode }) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className={className}
+      aria-hidden
+    >
+      {children}
+    </svg>
+  );
+}
+
+function Arrow() {
+  return (
+    <Icon className="size-4">
+      <path d="M5 12h14M13 6l6 6-6 6" />
+    </Icon>
+  );
+}
+function Check({ className }: { className?: string }) {
+  return (
+    <Icon className={className}>
+      <path d="m5 12.5 4.5 4.5L19 7.5" />
+    </Icon>
+  );
+}
+function Plus({ className }: { className?: string }) {
+  return (
+    <Icon className={className}>
+      <path d="M12 5v14M5 12h14" />
+    </Icon>
+  );
+}
+function Phone({ className }: { className?: string }) {
+  return (
+    <Icon className={className}>
+      <rect x="6" y="2.5" width="12" height="19" rx="3" />
+      <path d="M10.5 18.5h3" />
+    </Icon>
+  );
+}
+function Ticket({ className }: { className?: string }) {
+  return (
+    <Icon className={className}>
+      <path d="M3 8a2 2 0 0 0 2-2h14a2 2 0 0 0 2 2v8a2 2 0 0 0-2 2H5a2 2 0 0 0-2-2Z" />
+      <path d="M9 10h6M9 14h4" />
+    </Icon>
+  );
+}
+function Bell({ className }: { className?: string }) {
+  return (
+    <Icon className={className}>
+      <path d="M6 16V11a6 6 0 1 1 12 0v5l1.5 2h-15Z" />
+      <path d="M10 20.5a2 2 0 0 0 4 0" />
+    </Icon>
+  );
+}
+function Wallet({ className }: { className?: string }) {
+  return (
+    <Icon className={className}>
+      <rect x="3" y="6" width="18" height="13" rx="2.5" />
+      <path d="M3 10h18M16 14.5h2" />
+    </Icon>
+  );
+}
+function Pulse({ className }: { className?: string }) {
+  return (
+    <Icon className={className}>
+      <path d="M3 12h4l2.5-6 5 12 2.5-6h4" />
+    </Icon>
+  );
+}
+function Users({ className }: { className?: string }) {
+  return (
+    <Icon className={className}>
+      <circle cx="9" cy="8" r="3.5" />
+      <path d="M2.5 20a6.5 6.5 0 0 1 13 0M16 4.8a3.5 3.5 0 0 1 0 6.4M18.5 14.5a6.5 6.5 0 0 1 3 5.5" />
+    </Icon>
+  );
+}
+function Swap({ className }: { className?: string }) {
+  return (
+    <Icon className={className}>
+      <path d="M4 8h13l-3.5-3.5M20 16H7l3.5 3.5" />
+    </Icon>
+  );
+}
+function Shield({ className }: { className?: string }) {
+  return (
+    <Icon className={className}>
+      <path d="M12 3 4.5 6v6c0 4.5 3.2 7.8 7.5 9 4.3-1.2 7.5-4.5 7.5-9V6Z" />
+      <path d="m9 12 2.2 2.2L15.5 10" />
+    </Icon>
+  );
+}
+function Card({ className }: { className?: string }) {
+  return (
+    <Icon className={className}>
+      <rect x="3" y="5.5" width="18" height="13" rx="2.5" />
+      <path d="M3 9.5h18M7 15h3" />
+    </Icon>
+  );
+}

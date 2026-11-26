@@ -125,3 +125,19 @@ body {
     padding: 0;
   }
 }
+
+/* Landing page: smooth jumps to sections, and the floating "come now" alert. */
+@media (prefers-reduced-motion: no-preference) {
+  html:has(.landing) {
+    scroll-behavior: smooth;
+  }
+}
+@keyframes float {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-8px);
+  }
+}

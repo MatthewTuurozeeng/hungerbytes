@@ -9,6 +9,7 @@ const Student = lazy(() => import("./roles/student"));
 const Counter = lazy(() => import("./roles/counter"));
 const Kitchen = lazy(() => import("./roles/kitchen"));
 const Admin = lazy(() => import("./roles/admin"));
+const Landing = lazy(() => import("./landing/Landing"));
 
 function Loading() {
   return (
@@ -29,6 +30,28 @@ function RequireRole({ role, children }: { role: Role; children: ReactNode }) {
   if (user === null) return <Navigate to="/login" replace state={{ from: location.pathname }} />;
   if (user.role !== role) return <Navigate to={HOME[user.role]} replace />;
   return <Suspense fallback={<Loading />}>{children}</Suspense>;
+}
+
+/**
+ * Everything outside the staff areas. Signed out, "/" is the landing page and
+ * any other path asks to log in. One route for the whole student app, so moving
+ * between "/" and "/order" keeps the student's state (order, notices).
+ */
+function StudentRoute() {
+  const { user } = useSession();
+  const { pathname } = useLocation();
+  if (user === null && pathname === "/") {
+    return (
+      <Suspense fallback={<Loading />}>
+        <Landing />
+      </Suspense>
+    );
+  }
+  return (
+    <RequireRole role="student">
+      <Student />
+    </RequireRole>
+  );
 }
 
 function LoginRoute() {
@@ -67,14 +90,7 @@ export function AppRouter() {
             </RequireRole>
           }
         />
-        <Route
-          path="/*"
-          element={
-            <RequireRole role="student">
-              <Student />
-            </RequireRole>
-          }
-        />
+        <Route path="/*" element={<StudentRoute />} />
       </Routes>
     </BrowserRouter>
   );
