@@ -375,10 +375,10 @@ Build in this order. Each feature ends with something you can click through and 
 - Scaffold Vite + React + Tailwind v4 in `client`; add the shared `ui/` components and theme from the design folder.
 - Scaffold the Hono Worker in `server` serving `/api/health` and the built web app.
 - Create the D1 database (`wrangler d1 create hungerbytes`) and add the binding.
-- GitHub Actions: install, typecheck, lint, test on every pull request.
+- GitHub Actions: install, typecheck, lint, test on every push to `main`.
 - First deploy to `hungerbytes.<account>.workers.dev`.
 
-**Done when:** the deployed URL shows a placeholder page and `/api/health` returns `{ ok: true }`; CI is green on a pull request.
+**Done when:** the deployed URL shows a placeholder page and `/api/health` returns `{ ok: true }`; CI is green on `main`.
 
 ---
 
@@ -603,8 +603,8 @@ Build in this order. Each feature ends with something you can click through and 
 | Level | Tool | What | When |
 |---|---|---|---|
 | Rules | Vitest | Everything in `packages/core` | Every commit (CI) |
-| API | Vitest + Cloudflare's Workers test environment | Routes, roles, `Hallmark` behaviour with local D1 | Every pull request |
-| End to end | Playwright | The five scenarios from the heuristic evaluation, role access, double charge, sold-out race | Every pull request to `main` |
+| API | Vitest + Cloudflare's Workers test environment | Routes, roles, `Hallmark` behaviour with local D1 | Every push to `main` |
+| End to end | Playwright | The five scenarios from the heuristic evaluation, role access, double charge, sold-out race | Every push to `main` |
 | Load | `npm run rush` | The lunch rush | Before every demo and release |
 | With people | Mock counter with 10–15 classmates | Real timings vs the ~5 s KLM estimate for the PIN step; usability tasks | Milestone 3 |
 
@@ -631,7 +631,7 @@ npm run deploy                              # builds client, deploys server with
 ```
 
 - **URL:** `https://hungerbytes.<account>.workers.dev`
-- **Branching:** `main` is production. Work on `feat/<number>-<name>` branches (e.g. `feat/06-ordering`), merge by pull request with at least one review and green CI.
+- **Branching:** everyone commits and pushes straight to `main`; there are no feature branches. `main` is production, so run `npm run typecheck`, `npm run lint` and `npm test` before pushing, pull first (`git pull --rebase`), and fix CI straight away if it goes red.
 - **Database changes:** only through Drizzle migrations; never edit production tables by hand.
 - **Before a demo:** `wrangler d1 export hungerbytes --remote --output backups/<date>.sql`.
 
@@ -678,6 +678,5 @@ Free-tier limits stop service when exceeded; they do not bill. They reset at 00:
 - **TypeScript strict** everywhere; no `any` in `packages/core`.
 - **Money** in integer pesewas; format only in the UI.
 - **Time** stored in UTC ISO strings; shown in Africa/Accra (also UTC+0, but keep the habit).
-- **Commits:** `feat(F6): confirm order and assign PIN`, `fix(F8): ignore Enter in first second on C2`, `test(F1): sold-out race`.
-- **Pull requests:** one feature or fix each, linked to its F-number, screenshots for UI changes, tests included.
+- **Commits:** one feature or fix each, named by its F-number, with its tests in the same commit: `feat(F6): confirm order and assign PIN`, `fix(F8): ignore Enter in first second on C2`, `test(F1): sold-out race`.
 - **Screens are named by code** (S1–S8, S5b, C1–C5, K1, A1) in file names, components and tests, so design, report and code all line up.
