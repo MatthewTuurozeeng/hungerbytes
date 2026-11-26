@@ -1,8 +1,9 @@
-import { formatGhs, isAvailable, type MenuToday } from "@hungerbytes/core";
+import { formatGhs, formatPin, isAvailable, type MenuToday } from "@hungerbytes/core";
 import { useNavigate } from "react-router";
-import { useBalance, useMenuToday } from "../../lib/menu";
+import { useMenuToday } from "../../lib/menu";
 import { useSession } from "../../lib/session";
 import { Button } from "../../ui";
+import { useStudent } from "./StudentContext";
 
 /** "Counter is busy · about 8 min wait", from the live queue. */
 export function waitLine({ waitSec, queueTriggerMinutes }: MenuToday["counter"]): string {
@@ -17,7 +18,7 @@ export function waitLine({ waitSec, queueTriggerMinutes }: MenuToday["counter"])
 export function S2Home() {
   const { user, logout } = useSession();
   const navigate = useNavigate();
-  const balance = useBalance();
+  const { balance, order } = useStudent();
   const { menu, error, reload } = useMenuToday();
 
   // Same data as S3; sold-out dishes are left off (fix 8).
@@ -63,9 +64,15 @@ export function S2Home() {
       </section>
 
       <div className="flex-1" />
-      <Button full onClick={() => navigate("/menu")}>
-        See today's menu
-      </Button>
+      {order ? (
+        <Button full onClick={() => navigate("/order")}>
+          View my order · PIN {formatPin(order.pin)}
+        </Button>
+      ) : (
+        <Button full onClick={() => navigate("/menu")}>
+          See today's menu
+        </Button>
+      )}
       <Button
         variant="tertiary"
         onClick={async () => {

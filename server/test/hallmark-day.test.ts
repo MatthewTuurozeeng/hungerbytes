@@ -51,7 +51,9 @@ describe("Hallmark start of day", () => {
     // Hallmark already loaded today in the test above; a new instance reloads from D1.
     const fresh = env.HALLMARK.get(env.HALLMARK.newUniqueId());
     const snap = await fresh.snapshot();
-    expect(snap.openOrders.map((o) => [o.ticket, o.status, o.itemIds.sort()])).toEqual([
+    expect(
+      snap.openOrders.map((o) => [o.ticket, o.status, o.items.map((i) => i.itemId).sort()]),
+    ).toEqual([
       [1, "WAITING", ["chicken", "jollof"]],
       [2, "CALLED", ["fish"]],
     ]);

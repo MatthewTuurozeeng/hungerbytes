@@ -273,7 +273,7 @@ All routes are under `/api`. Requests and responses are validated with the Zod s
 | `GET /admin/settings` · `PUT /admin/settings` | admin | Queue and expiry settings |
 | `GET/POST/PATCH /admin/menu` | admin | Manage menu |
 | `GET /admin/timing-log.csv?date=` | admin | Export |
-| `GET /admin/live` · `POST /admin/live/notice` | admin | Who is connected and Hallmark's view of today; send a notice to every screen (live check) |
+| `GET /admin/live` · `POST /admin/live/notice` · `POST /admin/live/reload` | admin | Who is connected and Hallmark's view of today; send a notice to every screen (live check); make Hallmark re-read today from D1 after a manual fix or restore |
 | `POST /push/subscribe` · `DELETE /push/subscribe` | student | Save push subscription |
 | `GET /live` (WebSocket upgrade) | any signed-in | Live updates, filtered by role |
 

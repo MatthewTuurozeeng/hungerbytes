@@ -1,22 +1,5 @@
-import { expect, request, test, type Browser, type Page } from "@playwright/test";
-
-const BASE = "http://localhost:5173";
-
-/** Sign in in a fresh browser and wait until its live socket has received today's stock. */
-async function signedInPage(browser: Browser, username: string): Promise<Page> {
-  const context = await browser.newContext({ baseURL: BASE });
-  const page = await context.newPage();
-  const firstMessage = page
-    .waitForEvent("websocket", (ws) => ws.url().endsWith("/api/live"))
-    .then((ws) => ws.waitForEvent("framereceived"));
-  await page.goto("/login");
-  await page.getByLabel("Student ID or username").fill(username);
-  await page.getByLabel("Password").fill("demo1234");
-  await page.getByRole("button", { name: "Log in" }).click();
-  await expect(page).not.toHaveURL("/login");
-  await firstMessage;
-  return page;
-}
+import { expect, request, test } from "@playwright/test";
+import { BASE, signedInPage } from "./helpers";
 
 /** Put waakye back on sale, so the test starts the same however the last run ended. */
 async function resetWaakye() {

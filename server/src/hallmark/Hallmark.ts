@@ -15,25 +15,43 @@
  * F5 adds today's menu (names, prices, portions left), the wait for someone
  * ordering now, and the kitchen's stock actions with undo. Every stock change
  * is written to D1 first, then broadcast to everyone as a `stock` message.
+ *
+ * F6 adds confirming an order: balance and stock are checked again here, the
+ * portions are taken, and the order gets a ticket, a PIN and a start status.
+ *
+ * Every change runs inside `exclusive`, one at a time. Cloudflare does not hold
+ * other requests while a method waits on D1, so without it two confirms could
+ * both see the last chicken.
  */
 import {
   DEFAULT_SETTINGS,
   ORDER_STATUSES,
+  canAffordItems,
+  deadlineFor,
   estimatedWaitSeconds,
+  generatePin,
+  isOpen,
   kitchenAction,
+  orderTotal,
+  peopleAhead,
   serviceSeconds,
+  startStatus,
+  take,
+  type ConfirmError,
+  type CurrentOrder,
   type KitchenError,
   type KitchenItem,
   type KitchenUndo,
   type Live,
   type LiveAudience,
   type MenuToday,
+  type OrderItem,
   type Role,
   type Settings,
   type StockActionBody,
 } from "@hungerbytes/core";
 import { DurableObject } from "cloudflare:workers";
-import { and, eq, inArray, isNotNull, sql } from "drizzle-orm";
+import { and, eq, inArray, sql } from "drizzle-orm";
 import { accraDate, getDb, schema, type Db } from "../db";
 
 /** Tags and attachment carried by every socket, so they survive hibernation. */
@@ -56,7 +74,7 @@ export interface OpenOrder {
   status: (typeof ORDER_STATUSES)[number];
   confirmedAt: string;
   calledAt: string | null;
-  itemIds: string[];
+  items: OrderItem[];
 }
 
 /** Internal headers the Worker sets after checking the session. Never trusted from outside. */
@@ -69,6 +87,10 @@ interface UndoStore {
   date: string;
   byItem: Record<string, KitchenUndo>;
 }
+
+export type ConfirmResult =
+  | { ok: true; order: CurrentOrder }
+  | { ok: false; error: ConfirmError; itemId?: string; balancePesewas?: number };
 
 export type KitchenActionResult =
   { ok: true; items: KitchenItem[] } | { ok: false; error: KitchenError | "unknown_item" };
@@ -85,6 +107,11 @@ export class Hallmark extends DurableObject<Env> {
   private settings: Settings = DEFAULT_SETTINGS;
   /** When today's orders were charged, for the measured service time. */
   private chargeTimes: string[] = [];
+  /** Every PIN given out today (any status), so none is given twice. */
+  private usedPins = new Set<string>();
+  private lastTicket = 0;
+  /** The tail of the queue of changes; see exclusive(). */
+  private lock: Promise<unknown> = Promise.resolve();
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
@@ -114,20 +141,19 @@ export class Hallmark extends DurableObject<Env> {
       .where(and(eq(schema.dailyStock.date, date), eq(schema.menuItems.active, true)))
       .orderBy(schema.menuItems.sort);
 
-    const orderRows = await this.db
+    const todaysOrders = await this.db
       .select()
       .from(schema.orders)
-      .where(
-        and(eq(schema.orders.date, date), inArray(schema.orders.status, ["WAITING", "CALLED"])),
-      );
-    const paidRows = await this.db
-      .select({ paidAt: schema.orders.paidAt })
-      .from(schema.orders)
-      .where(and(eq(schema.orders.date, date), isNotNull(schema.orders.paidAt)));
+      .where(eq(schema.orders.date, date));
+    const orderRows = todaysOrders.filter((o) => isOpen(o.status));
     const settingRows = await this.db.select().from(schema.settings);
     const itemRows = orderRows.length
       ? await this.db
-          .select({ orderId: schema.orderItems.orderId, itemId: schema.orderItems.itemId })
+          .select({
+            orderId: schema.orderItems.orderId,
+            itemId: schema.orderItems.itemId,
+            pricePesewas: schema.orderItems.pricePesewas,
+          })
           .from(schema.orderItems)
           .where(
             inArray(
@@ -144,7 +170,9 @@ export class Hallmark extends DurableObject<Env> {
     this.menu = new Map(
       stockRows.map((s) => [s.id, { name: s.name, pricePesewas: s.pricePesewas }]),
     );
-    this.chargeTimes = paidRows.flatMap((r) => (r.paidAt ? [r.paidAt] : []));
+    this.chargeTimes = todaysOrders.flatMap((o) => (o.paidAt ? [o.paidAt] : []));
+    this.usedPins = new Set(todaysOrders.map((o) => o.pin));
+    this.lastTicket = Math.max(0, ...todaysOrders.map((o) => o.ticket));
     this.settings = parseSettings(settingRows);
     this.openOrders = new Map(
       orderRows.map((o) => [
@@ -157,10 +185,22 @@ export class Hallmark extends DurableObject<Env> {
           status: o.status,
           confirmedAt: o.confirmedAt,
           calledAt: o.calledAt,
-          itemIds: itemRows.filter((i) => i.orderId === o.id).map((i) => i.itemId),
+          items: itemRows
+            .filter((i) => i.orderId === o.id)
+            .map((i) => ({ itemId: i.itemId, pricePesewas: i.pricePesewas })),
         },
       ]),
     );
+  }
+
+  /**
+   * Run a change to today's state on its own: the next one starts only when this
+   * one has finished, including its writes to D1.
+   */
+  private exclusive<T>(fn: () => Promise<T>): Promise<T> {
+    const run = this.lock.then(fn);
+    this.lock = run.catch(() => undefined);
+    return run;
   }
 
   /** Call at the start of every method: after midnight, today's state is a new day. */
@@ -248,6 +288,15 @@ export class Hallmark extends DurableObject<Env> {
     return { t: "stock", items: [...this.stock.values()] };
   }
 
+  /**
+   * Read today's state from D1 again and send everyone the stock. For after a
+   * manual fix to the database or a restore from backup, and for e2e tests.
+   */
+  async reload(): Promise<void> {
+    await this.exclusive(() => this.loadDay(accraDate()));
+    await this.broadcast("all", this.stockMessage());
+  }
+
   /** Today's date, stock and open orders, as Hallmark sees them. */
   async snapshot(): Promise<{ date: string; stock: StockEntry[]; openOrders: OpenOrder[] }> {
     await this.ensureToday();
@@ -299,6 +348,13 @@ export class Hallmark extends DurableObject<Env> {
 
   /** Add a pan, take portions off, set a count, mark sold out or undo. Broadcasts `stock`. */
   async kitchenAction(itemId: string, action: StockActionBody): Promise<KitchenActionResult> {
+    return this.exclusive(() => this.kitchenActionNow(itemId, action));
+  }
+
+  private async kitchenActionNow(
+    itemId: string,
+    action: StockActionBody,
+  ): Promise<KitchenActionResult> {
     await this.ensureToday();
     const current = this.stock.get(itemId);
     if (!current) return { ok: false, error: "unknown_item" };
@@ -321,6 +377,133 @@ export class Hallmark extends DurableObject<Env> {
 
     await this.broadcast("all", this.stockMessage());
     return { ok: true, items: await this.kitchenStock() };
+  }
+  // ---- Student orders (F6) --------------------------------------------------
+
+  private orderView(o: OpenOrder): CurrentOrder {
+    const ahead = peopleAhead(o, [...this.openOrders.values()]);
+    return {
+      id: o.id,
+      ticket: o.ticket,
+      pin: o.pin,
+      status: o.status,
+      items: o.items.map((i) => ({ ...i, name: this.menu.get(i.itemId)?.name ?? i.itemId })),
+      totalPesewas: orderTotal(o.items),
+      confirmedAt: o.confirmedAt,
+      calledAt: o.calledAt,
+      deadline: deadlineFor(o, this.settings),
+      ahead,
+      waitSec: estimatedWaitSeconds(ahead, this.serviceSec()),
+    };
+  }
+
+  private openOrderOf(userId: string): OpenOrder | undefined {
+    return [...this.openOrders.values()].find((o) => o.userId === userId);
+  }
+
+  /** The student's open order today, or null. */
+  async currentOrder(userId: string): Promise<CurrentOrder | null> {
+    await this.ensureToday();
+    const o = this.openOrderOf(userId);
+    return o ? this.orderView(o) : null;
+  }
+
+  /**
+   * Confirm a student's order (S4 → S5). Checks one open order per day, the
+   * balance and the stock again, takes the portions, and gives a ticket, a PIN
+   * and a start status: CALLED if the wait is short, otherwise WAITING.
+   */
+  async confirmOrder(userId: string, itemIds: string[]): Promise<ConfirmResult> {
+    return this.exclusive(() => this.confirmOrderNow(userId, itemIds));
+  }
+
+  private async confirmOrderNow(userId: string, itemIds: string[]): Promise<ConfirmResult> {
+    await this.ensureToday();
+    if (this.openOrderOf(userId)) return { ok: false, error: "has_open_order" };
+
+    const items: OrderItem[] = [];
+    for (const id of itemIds) {
+      const m = this.menu.get(id);
+      if (!m) return { ok: false, error: "unknown_item", itemId: id };
+      items.push({ itemId: id, pricePesewas: m.pricePesewas });
+    }
+
+    const [account] = await this.db
+      .select({ balance: schema.mealPlanAccounts.balancePesewas })
+      .from(schema.mealPlanAccounts)
+      .where(eq(schema.mealPlanAccounts.userId, userId));
+    if (!account) return { ok: false, error: "no_meal_plan" };
+    if (!canAffordItems(account.balance, items)) {
+      return { ok: false, error: "not_enough_balance", balancePesewas: account.balance };
+    }
+
+    const taken = take(Object.fromEntries(this.stock), itemIds);
+    if (!taken.ok) return { ok: false, error: "sold_out", itemId: taken.itemId };
+
+    const now = new Date().toISOString();
+    const ahead = this.openOrders.size;
+    const status = startStatus(ahead, this.serviceSec(), this.settings);
+    const order: OpenOrder = {
+      id: crypto.randomUUID(),
+      ticket: this.lastTicket + 1,
+      pin: generatePin(this.usedPins),
+      userId,
+      status,
+      confirmedAt: now,
+      calledAt: status === "CALLED" ? now : null,
+      items,
+    };
+
+    // D1 first, in one batch: if it fails, nothing is taken and no PIN is used.
+    await this.db.batch([
+      this.db.insert(schema.orders).values({
+        id: order.id,
+        date: this.date,
+        ticket: order.ticket,
+        pin: order.pin,
+        userId,
+        status,
+        totalPesewas: orderTotal(items),
+        confirmedAt: now,
+        calledAt: order.calledAt,
+        paymentMethod: "meal_plan",
+      }),
+      ...items.map((i) =>
+        this.db.insert(schema.orderItems).values({ orderId: order.id, ...i, qty: 1 }),
+      ),
+      ...itemIds.map((id) =>
+        this.db
+          .update(schema.dailyStock)
+          .set({ portionsLeft: taken.value[id]!.left })
+          .where(and(eq(schema.dailyStock.date, this.date), eq(schema.dailyStock.itemId, id))),
+      ),
+    ]);
+
+    for (const id of itemIds) this.stock.set(id, { id, ...taken.value[id]! });
+    this.openOrders.set(order.id, order);
+    this.usedPins.add(order.pin);
+    this.lastTicket = order.ticket;
+
+    const view = this.orderView(order);
+    await this.broadcast("all", this.stockMessage());
+    await this.broadcast(["counter", "kitchen"], this.counterMessage());
+    await this.sendToUser(userId, {
+      t: "order",
+      status: view.status,
+      ahead: view.ahead,
+      waitSec: view.waitSec,
+      deadline: view.deadline,
+    });
+    return { ok: true, order: view };
+  }
+
+  private counterMessage(): Live {
+    const open = [...this.openOrders.values()];
+    return {
+      t: "counter",
+      waiting: open.filter((o) => o.status === "WAITING").length,
+      called: open.filter((o) => o.status === "CALLED").length,
+    };
   }
 }
 

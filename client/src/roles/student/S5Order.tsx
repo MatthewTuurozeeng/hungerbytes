@@ -1,0 +1,93 @@
+import { formatGhs, formatPin } from "@hungerbytes/core";
+import { useEffect, useState } from "react";
+import { Navigate, useNavigate } from "react-router";
+import { clock, minutesUntil } from "../../lib/time";
+import { Button, Chip } from "../../ui";
+import { useStudent } from "./StudentContext";
+
+/**
+ * S5 · Order confirmed: the PIN, the items, "Charged to your Meal Plan at the
+ * counter" (fix 9) and how long the food is held. Edit and Cancel come in F7;
+ * the live queue view (S7) in F9.
+ */
+export function S5Order() {
+  const navigate = useNavigate();
+  const { order } = useStudent();
+  const now = useNow();
+
+  if (order === undefined) {
+    return (
+      <main className="screen-phone">
+        <p role="status" className="text-muted">
+          Loading…
+        </p>
+      </main>
+    );
+  }
+  if (order === null) return <Navigate to="/" replace />;
+
+  const [first, rest] = formatPin(order.pin).split(" ");
+
+  return (
+    <main className="screen-phone">
+      <header className="flex items-center justify-between gap-3">
+        <h1 className="font-display text-screen font-bold">Order confirmed</h1>
+        <Chip tone="good">Food held ✓</Chip>
+      </header>
+      <p className="text-caption text-muted">Show this PIN at the Hallmark counter</p>
+
+      <section className="card flex flex-col items-center gap-1 py-6" aria-label="Your order PIN">
+        <p className="text-caption text-muted">Your order PIN</p>
+        <p
+          className="font-display text-pin font-bold"
+          aria-label={`PIN ${order.pin.split("").join(" ")}`}
+        >
+          <span>{first}</span> <span>{rest}</span>
+        </p>
+      </section>
+
+      <section className="card flex flex-col gap-2" aria-label="Items">
+        {order.items.map((i) => (
+          <div key={i.itemId} className="flex justify-between">
+            <span>{i.name}</span>
+            <span>×1</span>
+          </div>
+        ))}
+        <div className="flex justify-between gap-3 font-bold">
+          <span>Charged to your Meal Plan at the counter</span>
+          <span className="whitespace-nowrap">{formatGhs(order.totalPesewas)}</span>
+        </div>
+      </section>
+
+      <section className="card" aria-label="Queue" aria-live="polite">
+        {order.status === "CALLED" ? (
+          <p className="text-body font-semibold text-good">Come to the counter now</p>
+        ) : (
+          <p className="text-body font-semibold">
+            {order.ahead} {order.ahead === 1 ? "person" : "people"} ahead · about{" "}
+            {Math.max(1, Math.ceil(order.waitSec / 60))} min
+          </p>
+        )}
+      </section>
+
+      <p className="text-caption text-muted">
+        Held until {clock(order.deadline)} ({minutesUntil(order.deadline, now)} min)
+      </p>
+
+      <div className="flex-1" />
+      <Button variant="secondary" full onClick={() => navigate("/")}>
+        Back to home
+      </Button>
+    </main>
+  );
+}
+
+/** The time now, updated every 30 s, for "(45 min)". */
+function useNow(): number {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const t = setInterval(() => setNow(Date.now()), 30_000);
+    return () => clearInterval(t);
+  }, []);
+  return now;
+}

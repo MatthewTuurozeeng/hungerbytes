@@ -6,6 +6,9 @@ export default defineConfig({
   testDir: "./tests",
   globalSetup: "./global-setup.ts",
   fullyParallel: false,
+  // One local database and one Hallmark are shared by every test, and some tests
+  // reset today's orders, so files run one after another.
+  workers: 1,
   forbidOnly: !!process.env.CI,
   retries: process.env.CI ? 1 : 0,
   reporter: process.env.CI ? "github" : "list",

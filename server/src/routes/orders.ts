@@ -1,0 +1,35 @@
+import { OrderBody } from "@hungerbytes/core";
+import { Hono } from "hono";
+import type { AppEnv } from "../env";
+import { getHallmark } from "../hallmark/Hallmark";
+
+const STATUS = {
+  has_open_order: 409,
+  sold_out: 409,
+  not_enough_balance: 409,
+  no_meal_plan: 409,
+  unknown_item: 400,
+} as const;
+
+/**
+ * Student orders. Students only (see index.ts). The student is always the
+ * signed-in user, never an ID from the request (README section 5, layer 6).
+ */
+export const orders = new Hono<AppEnv>()
+  /** Confirm an order: balance and stock are checked again, then a PIN and ticket are given. */
+  .post("/", async (c) => {
+    const parsed = OrderBody.safeParse(await c.req.json().catch(() => null));
+    if (!parsed.success) return c.json({ error: "invalid_request" }, 400);
+    const result = await getHallmark(c.env).confirmOrder(c.get("user")!.id, parsed.data.itemIds);
+    if (!result.ok) {
+      const { error, itemId, balancePesewas } = result;
+      return c.json({ error, itemId, balancePesewas }, STATUS[error]);
+    }
+    return c.json({ order: result.order }, 201);
+  })
+  /** The student's open order today. */
+  .get("/current", async (c) => {
+    const order = await getHallmark(c.env).currentOrder(c.get("user")!.id);
+    if (!order) return c.json({ error: "no_open_order" }, 404);
+    return c.json({ order });
+  });

@@ -13,6 +13,12 @@ export const admin = new Hono<AppEnv>()
       snapshot: await hallmark.snapshot(),
     });
   })
+  /** Make Hallmark read today's orders and stock from D1 again (after a manual fix). */
+  .post("/live/reload", async (c) => {
+    const hallmark = getHallmark(c.env);
+    await hallmark.reload();
+    return c.json({ snapshot: await hallmark.snapshot() });
+  })
   /** Send a notice to every connected screen. Used to test the live connection. */
   .post("/live/notice", async (c) => {
     const parsed = LiveNoticeBody.safeParse(await c.req.json().catch(() => null));

@@ -94,3 +94,25 @@ export interface KitchenItem {
   /** The kitchen's last change to this item can be undone. */
   canUndo: boolean;
 }
+
+/** The student's open order (S5): POST /orders and GET /orders/current. */
+export interface CurrentOrder {
+  id: string;
+  ticket: number;
+  /** Five digits, no space. Show with formatPin. */
+  pin: string;
+  status: OrderStatus;
+  items: (OrderItem & { name: string })[];
+  totalPesewas: Pesewas;
+  confirmedAt: IsoTime;
+  calledAt: IsoTime | null;
+  /** Food is held until this time; unpaid after it, the order expires. */
+  deadline: IsoTime;
+  /** Open orders with a lower ticket, and the estimated wait for them. */
+  ahead: number;
+  waitSec: number;
+}
+
+/** Why POST /orders was refused. */
+export type ConfirmError =
+  "has_open_order" | "unknown_item" | "sold_out" | "not_enough_balance" | "no_meal_plan";

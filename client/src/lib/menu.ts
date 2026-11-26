@@ -42,14 +42,3 @@ export function useMenuToday(): {
   };
   return { menu: merged, error, reload };
 }
-
-/** The signed-in student's Meal Plan balance in pesewas. */
-export function useBalance(): number | null {
-  const [balance, setBalance] = useState<number | null>(null);
-  useEffect(() => {
-    api<{ balancePesewas: number }>("/me/balance")
-      .then((r) => setBalance(r.balancePesewas))
-      .catch(() => setBalance(null));
-  }, []);
-  return balance;
-}

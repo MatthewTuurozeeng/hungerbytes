@@ -1,0 +1,170 @@
+import {
+  canAffordItems,
+  cartTotal,
+  formatGhs,
+  isAvailable,
+  leftLabel,
+  remaining,
+  type CurrentOrder,
+} from "@hungerbytes/core";
+import { useState } from "react";
+import { Link, Navigate, useNavigate } from "react-router";
+import { ApiError, api } from "../../lib/api";
+import { useMenuToday } from "../../lib/menu";
+import { Button, Chip } from "../../ui";
+import { useStudent } from "./StudentContext";
+
+/**
+ * S4 · Review. Items, total, balance after, Back keeping the cart (fix 1).
+ * Hallmark checks balance and stock again on Confirm; if the last portion went
+ * to someone else, the cart is kept and the student is told which dish.
+ */
+export function S4Review() {
+  const navigate = useNavigate();
+  const { cart, remove, clearCart, balance, order, setOrder } = useStudent();
+  const { menu } = useMenuToday();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  if (order) return <Navigate to="/order" replace />;
+  if (cart.length === 0) return <Navigate to="/menu" replace />;
+
+  const items = menu ? menu.items.filter((i) => cart.includes(i.id)) : [];
+  const soldOut = items.filter((i) => !isAvailable(i));
+  const affordable = balance !== null && canAffordItems(balance, items);
+  const canConfirm = !!menu && items.length > 0 && soldOut.length === 0 && affordable && !busy;
+
+  async function confirm() {
+    if (!canConfirm) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const r = await api<{ order: CurrentOrder }>("/orders", {
+        method: "POST",
+        body: JSON.stringify({ itemIds: items.map((i) => i.id) }),
+      });
+      setOrder(r.order);
+      clearCart();
+      navigate("/order", { replace: true });
+    } catch (e) {
+      setBusy(false);
+      if (e instanceof ApiError && e.code === "has_open_order") {
+        // Confirmed in another tab: show that order.
+        const r = await api<{ order: CurrentOrder }>("/orders/current").catch(() => null);
+        if (r) {
+          setOrder(r.order);
+          navigate("/order", { replace: true });
+          return;
+        }
+      }
+      setError(messageFor(e, menu?.items ?? []));
+    }
+  }
+
+  return (
+    <main className="screen-phone">
+      <header className="flex items-center justify-between gap-3">
+        <div className="flex items-center gap-2">
+          <Link
+            to="/menu"
+            aria-label="Back"
+            className="-ml-2 inline-flex size-11 items-center justify-center rounded-button text-screen focus-visible:outline-2 focus-visible:outline-info"
+          >
+            ←
+          </Link>
+          <h1 className="font-display text-screen font-bold">Your order</h1>
+        </div>
+        {balance !== null && (
+          <Chip tone={affordable ? "good" : "warn"}>{leftLabel(balance, items)}</Chip>
+        )}
+      </header>
+
+      <section className="card flex flex-col gap-2" aria-label="Items">
+        {!menu && <p className="text-muted">Loading…</p>}
+        {items.map((i) => (
+          <div key={i.id} className="flex items-center justify-between gap-3">
+            <span className={isAvailable(i) ? "" : "text-muted line-through"}>{i.name}</span>
+            {isAvailable(i) ? (
+              <span>{formatGhs(i.pricePesewas)}</span>
+            ) : (
+              <span className="flex items-center gap-2">
+                <span className="text-caption font-semibold text-warn">Sold out</span>
+                <Button
+                  variant="danger"
+                  onClick={() => {
+                    remove(i.id);
+                    setError(null);
+                  }}
+                >
+                  Remove
+                </Button>
+              </span>
+            )}
+          </div>
+        ))}
+        <div className="flex justify-between font-bold">
+          <span>Total</span>
+          <span>{formatGhs(cartTotal(items))}</span>
+        </div>
+      </section>
+
+      <section className="card flex flex-col gap-2" aria-label="Balance">
+        <div className="flex justify-between">
+          <span>Meal Plan balance</span>
+          <span>{balance === null ? "…" : formatGhs(balance)}</span>
+        </div>
+        <div className="flex justify-between">
+          <span>After this order</span>
+          <span>{balance === null ? "…" : formatGhs(remaining(balance, items))}</span>
+        </div>
+      </section>
+
+      {error && (
+        <div role="alert" className="rounded-card border-[1.5px] border-warn bg-warn-tint p-4">
+          <p className="text-body font-semibold text-warn">{error}</p>
+        </div>
+      )}
+      {!error && soldOut.length > 0 && (
+        <div role="alert" className="rounded-card border-[1.5px] border-warn bg-warn-tint p-4">
+          <p className="text-body font-semibold text-warn">
+            {soldOut.map((i) => i.name).join(" and ")} just sold out
+          </p>
+          <p className="text-caption">
+            Remove it to confirm the rest, or go back to pick another dish.
+          </p>
+        </div>
+      )}
+      {!error && soldOut.length === 0 && balance !== null && !affordable && (
+        <div role="alert" className="rounded-card border-[1.5px] border-warn bg-warn-tint p-4">
+          <p className="text-body font-semibold text-warn">Not enough balance</p>
+          <p className="text-caption">Remove an item to continue.</p>
+        </div>
+      )}
+
+      <p className="text-caption text-muted">You pay at the counter. Each item is one portion.</p>
+
+      <div className="flex-1" />
+      <Button full onClick={confirm} disabled={!canConfirm} aria-busy={busy}>
+        {busy ? "Confirming…" : "Confirm order"}
+      </Button>
+    </main>
+  );
+}
+
+function messageFor(e: unknown, menu: { id: string; name: string }[]): string {
+  if (e instanceof ApiError) {
+    const name = menu.find((m) => m.id === e.body.itemId)?.name;
+    switch (e.code) {
+      case "sold_out":
+        return `${name ?? "A dish"} just sold out. Remove it to confirm the rest.`;
+      case "not_enough_balance":
+        return `Not enough balance. You have ${formatGhs(Number(e.body.balancePesewas ?? 0))}. Remove an item to continue.`;
+      case "no_meal_plan":
+        return "Your account has no Meal Plan. Ask at the counter.";
+      case "has_open_order":
+        return "You already have an order today.";
+    }
+    if (e.status === 401) return "You were signed out. Log in again.";
+  }
+  return "That didn't go through. Check the connection and try again.";
+}
