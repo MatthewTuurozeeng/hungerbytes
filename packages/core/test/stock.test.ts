@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { applyEdit, isLow, release, take, type Stock } from "../src";
+import { applyEdit, isLow, kitchenAction, release, take, type Stock } from "../src";
 
 const stock = (over: Partial<Record<string, { left: number; soldOut?: boolean }>> = {}): Stock => {
   const base = { jollof: 30, chicken: 30, fish: 30, egg: 30, waakye: 30, banku: 30 };
@@ -78,5 +78,64 @@ describe("isLow", () => {
     expect(isLow({ left: 6, soldOut: false })).toBe(false);
     expect(isLow({ left: 0, soldOut: false })).toBe(false);
     expect(isLow({ left: 3, soldOut: true })).toBe(false);
+  });
+});
+
+describe("kitchenAction (K1)", () => {
+  const lvl = (left: number, soldOut = false) => ({ left, soldOut });
+
+  it("+20 adds a pan, and undo takes it off again", () => {
+    const r = kitchenAction(lvl(3), { action: "add", amount: 20 }, null);
+    expect(r).toEqual({ ok: true, value: { level: lvl(23), undo: { kind: "count", delta: 20 } } });
+    if (!r.ok) return;
+    const u = kitchenAction(r.value.level, { action: "undo" }, r.value.undo);
+    expect(u).toEqual({ ok: true, value: { level: lvl(3), undo: null } });
+  });
+
+  it("undo keeps orders taken since the change", () => {
+    // Kitchen adds 20 (3 → 23), then two orders take a portion each (→ 21).
+    const u = kitchenAction(lvl(21), { action: "undo" }, { kind: "count", delta: 20 });
+    expect(u.ok && u.value.level.left).toBe(1);
+  });
+
+  it("−1 stops at 0, and refuses when there are none left", () => {
+    expect(kitchenAction(lvl(1), { action: "remove", amount: 1 }, null)).toMatchObject({
+      ok: true,
+      value: { level: lvl(0) },
+    });
+    expect(kitchenAction(lvl(2), { action: "remove", amount: 5 }, null)).toMatchObject({
+      ok: true,
+      value: { level: lvl(0), undo: { kind: "count", delta: -2 } },
+    });
+    expect(kitchenAction(lvl(0), { action: "remove", amount: 1 }, null)).toEqual({
+      ok: false,
+      error: "none_left",
+    });
+  });
+
+  it("typing an exact count can be undone", () => {
+    const r = kitchenAction(lvl(9), { action: "set", count: 40 }, null);
+    expect(r).toMatchObject({ ok: true, value: { level: lvl(40), undo: { delta: 31 } } });
+  });
+
+  it("sold out keeps the count, and undo brings the item back", () => {
+    const r = kitchenAction(lvl(12), { action: "soldOut" }, null);
+    expect(r).toEqual({ ok: true, value: { level: lvl(12, true), undo: { kind: "soldOut" } } });
+    // Even when the last action is unknown (e.g. marked sold out on another tablet).
+    expect(kitchenAction(lvl(12, true), { action: "undo" }, null)).toEqual({
+      ok: true,
+      value: { level: lvl(12), undo: null },
+    });
+  });
+
+  it("nothing to undo", () => {
+    expect(kitchenAction(lvl(5), { action: "undo" }, null)).toEqual({
+      ok: false,
+      error: "nothing_to_undo",
+    });
+    expect(kitchenAction(lvl(5), { action: "undo" }, { kind: "soldOut" })).toEqual({
+      ok: false,
+      error: "nothing_to_undo",
+    });
   });
 });

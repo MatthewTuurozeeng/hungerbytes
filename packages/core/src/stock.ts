@@ -1,4 +1,5 @@
 import { diffItems } from "./order";
+import type { StockActionBody } from "./schemas";
 import type { ItemId, Result } from "./types";
 
 export interface StockLevel {
@@ -57,4 +58,58 @@ export function applyEdit(
 ): Result<Stock, StockError> {
   const { removed, added } = diffItems(before, after);
   return take(release(stock, removed), added);
+}
+
+/**
+ * How to undo the kitchen's last change to an item (K1, fix 11). Counts are undone
+ * as a difference, not by restoring the old number, so orders taken or released in
+ * between are kept.
+ */
+export type KitchenUndo = { kind: "soldOut" } | { kind: "count"; delta: number };
+
+export type KitchenError = "none_left" | "nothing_to_undo";
+
+/**
+ * Apply one kitchen action to an item: add a pan, take portions off, set an exact
+ * count, mark sold out, or undo. `last` is how to undo the previous action, if any.
+ * Returns the new level and how to undo this action (null after an undo).
+ *
+ * Undo on a sold-out item always brings it back, even if the last action is unknown.
+ */
+export function kitchenAction(
+  level: StockLevel,
+  action: StockActionBody,
+  last: KitchenUndo | null,
+): Result<{ level: StockLevel; undo: KitchenUndo | null }, KitchenError> {
+  switch (action.action) {
+    case "add":
+      return count(level, level.left + action.amount);
+    case "remove":
+      if (level.left === 0) return { ok: false, error: "none_left" };
+      return count(level, Math.max(0, level.left - action.amount));
+    case "set":
+      return count(level, action.count);
+    case "soldOut":
+      return { ok: true, value: { level: { ...level, soldOut: true }, undo: { kind: "soldOut" } } };
+    case "undo":
+      if (level.soldOut)
+        return { ok: true, value: { level: { ...level, soldOut: false }, undo: null } };
+      if (last?.kind === "count") {
+        return {
+          ok: true,
+          value: { level: { ...level, left: Math.max(0, level.left - last.delta) }, undo: null },
+        };
+      }
+      return { ok: false, error: "nothing_to_undo" };
+  }
+}
+
+function count(
+  level: StockLevel,
+  left: number,
+): { ok: true; value: { level: StockLevel; undo: KitchenUndo } } {
+  return {
+    ok: true,
+    value: { level: { ...level, left }, undo: { kind: "count", delta: left - level.left } },
+  };
 }

@@ -269,7 +269,7 @@ All routes are under `/api`. Requests and responses are validated with the Zod s
 | `POST /counter/orders/:id/charge` | counter | Charge once (idempotent on order ID) + timing log |
 | `POST /counter/orders/:id/reprint` | counter | Log a reprint |
 | `POST /counter/walkup` | counter | Walk-up order + payment method |
-| `GET /kitchen/stock` · `POST /kitchen/stock/:itemId` | kitchen | Read stock; add portions, set count, sold out, undo |
+| `GET /kitchen/stock` · `POST /kitchen/stock/:itemId` | kitchen | Read stock; add portions, take portions off (−1), set count, sold out, undo |
 | `GET /admin/settings` · `PUT /admin/settings` | admin | Queue and expiry settings |
 | `GET/POST/PATCH /admin/menu` | admin | Manage menu |
 | `GET /admin/timing-log.csv?date=` | admin | Export |

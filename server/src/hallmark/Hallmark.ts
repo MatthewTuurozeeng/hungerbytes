@@ -11,10 +11,29 @@
  *  - WebSocket connections via the Hibernation API: sockets stay open while the
  *    object sleeps, so an idle cafeteria costs nothing
  *  - broadcast(audience, message) and sendToUser(userId, message)
+ *
+ * F5 adds today's menu (names, prices, portions left), the wait for someone
+ * ordering now, and the kitchen's stock actions with undo. Every stock change
+ * is written to D1 first, then broadcast to everyone as a `stock` message.
  */
-import { ORDER_STATUSES, type Live, type LiveAudience, type Role } from "@hungerbytes/core";
+import {
+  DEFAULT_SETTINGS,
+  ORDER_STATUSES,
+  estimatedWaitSeconds,
+  kitchenAction,
+  serviceSeconds,
+  type KitchenError,
+  type KitchenItem,
+  type KitchenUndo,
+  type Live,
+  type LiveAudience,
+  type MenuToday,
+  type Role,
+  type Settings,
+  type StockActionBody,
+} from "@hungerbytes/core";
 import { DurableObject } from "cloudflare:workers";
-import { and, eq, inArray, sql } from "drizzle-orm";
+import { and, eq, inArray, isNotNull, sql } from "drizzle-orm";
 import { accraDate, getDb, schema, type Db } from "../db";
 
 /** Tags and attachment carried by every socket, so they survive hibernation. */
@@ -44,6 +63,16 @@ export interface OpenOrder {
 export const LIVE_USER_HEADER = "x-hb-user";
 export const LIVE_ROLE_HEADER = "x-hb-role";
 
+/** Kitchen undo per item, kept in Durable Object storage so it survives hibernation. */
+const UNDO_KEY = "kitchenUndo";
+interface UndoStore {
+  date: string;
+  byItem: Record<string, KitchenUndo>;
+}
+
+export type KitchenActionResult =
+  { ok: true; items: KitchenItem[] } | { ok: false; error: KitchenError | "unknown_item" };
+
 export const HEARTBEAT_PING = "ping";
 export const HEARTBEAT_PONG = "pong";
 
@@ -51,7 +80,11 @@ export class Hallmark extends DurableObject<Env> {
   private db: Db;
   private date = "";
   private stock = new Map<string, StockEntry>();
+  private menu = new Map<string, { name: string; pricePesewas: number }>();
   private openOrders = new Map<string, OpenOrder>();
+  private settings: Settings = DEFAULT_SETTINGS;
+  /** When today's orders were charged, for the measured service time. */
+  private chargeTimes: string[] = [];
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
@@ -73,6 +106,8 @@ export class Hallmark extends DurableObject<Env> {
         id: schema.dailyStock.itemId,
         left: schema.dailyStock.portionsLeft,
         soldOut: schema.dailyStock.soldOut,
+        name: schema.menuItems.name,
+        pricePesewas: schema.menuItems.pricePesewas,
       })
       .from(schema.dailyStock)
       .innerJoin(schema.menuItems, eq(schema.menuItems.id, schema.dailyStock.itemId))
@@ -85,6 +120,11 @@ export class Hallmark extends DurableObject<Env> {
       .where(
         and(eq(schema.orders.date, date), inArray(schema.orders.status, ["WAITING", "CALLED"])),
       );
+    const paidRows = await this.db
+      .select({ paidAt: schema.orders.paidAt })
+      .from(schema.orders)
+      .where(and(eq(schema.orders.date, date), isNotNull(schema.orders.paidAt)));
+    const settingRows = await this.db.select().from(schema.settings);
     const itemRows = orderRows.length
       ? await this.db
           .select({ orderId: schema.orderItems.orderId, itemId: schema.orderItems.itemId })
@@ -98,7 +138,14 @@ export class Hallmark extends DurableObject<Env> {
       : [];
 
     this.date = date;
-    this.stock = new Map(stockRows.map((s) => [s.id, s]));
+    this.stock = new Map(
+      stockRows.map((s) => [s.id, { id: s.id, left: s.left, soldOut: s.soldOut }]),
+    );
+    this.menu = new Map(
+      stockRows.map((s) => [s.id, { name: s.name, pricePesewas: s.pricePesewas }]),
+    );
+    this.chargeTimes = paidRows.flatMap((r) => (r.paidAt ? [r.paidAt] : []));
+    this.settings = parseSettings(settingRows);
     this.openOrders = new Map(
       orderRows.map((o) => [
         o.id,
@@ -210,6 +257,81 @@ export class Hallmark extends DurableObject<Env> {
       openOrders: [...this.openOrders.values()].sort((a, b) => a.ticket - b.ticket),
     };
   }
+
+  // ---- Menu and kitchen stock (F5) ------------------------------------------
+
+  /** Seconds per student at the counter right now. */
+  private serviceSec(): number {
+    return serviceSeconds(this.chargeTimes, this.settings.defaultServiceSeconds);
+  }
+
+  /** Today's menu with portions left, and the wait for someone ordering now (S2, S3). */
+  async menuToday(): Promise<MenuToday> {
+    await this.ensureToday();
+    const ahead = this.openOrders.size;
+    return {
+      items: [...this.stock.values()].map((s) => ({ ...s, ...this.menu.get(s.id)! })),
+      counter: {
+        ahead,
+        waitSec: estimatedWaitSeconds(ahead, this.serviceSec()),
+        queueTriggerMinutes: this.settings.queueTriggerMinutes,
+      },
+    };
+  }
+
+  private undoStore(): UndoStore {
+    const stored = this.ctx.storage.kv.get<UndoStore>(UNDO_KEY);
+    return stored?.date === this.date ? stored : { date: this.date, byItem: {} };
+  }
+
+  /** The kitchen's view (K1): every item with its count and whether it can be undone. */
+  async kitchenStock(): Promise<KitchenItem[]> {
+    await this.ensureToday();
+    const undo = this.undoStore().byItem;
+    return [...this.stock.values()].map((s) => ({
+      id: s.id,
+      name: this.menu.get(s.id)!.name,
+      left: s.left,
+      soldOut: s.soldOut,
+      canUndo: s.soldOut || undo[s.id]?.kind === "count",
+    }));
+  }
+
+  /** Add a pan, take portions off, set a count, mark sold out or undo. Broadcasts `stock`. */
+  async kitchenAction(itemId: string, action: StockActionBody): Promise<KitchenActionResult> {
+    await this.ensureToday();
+    const current = this.stock.get(itemId);
+    if (!current) return { ok: false, error: "unknown_item" };
+
+    const store = this.undoStore();
+    const result = kitchenAction(current, action, store.byItem[itemId] ?? null);
+    if (!result.ok) return { ok: false, error: result.error };
+    const { level, undo } = result.value;
+
+    // D1 first: if it fails, nothing changes here and the kitchen sees an error.
+    await this.db
+      .update(schema.dailyStock)
+      .set({ portionsLeft: level.left, soldOut: level.soldOut })
+      .where(and(eq(schema.dailyStock.date, this.date), eq(schema.dailyStock.itemId, itemId)));
+
+    this.stock.set(itemId, { id: itemId, left: level.left, soldOut: level.soldOut });
+    if (undo) store.byItem[itemId] = undo;
+    else delete store.byItem[itemId];
+    this.ctx.storage.kv.put(UNDO_KEY, store);
+
+    await this.broadcast("all", this.stockMessage());
+    return { ok: true, items: await this.kitchenStock() };
+  }
+}
+
+/** Settings rows (text values) over the defaults. Unknown keys and bad numbers are ignored. */
+function parseSettings(rows: { key: string; value: string }[]): Settings {
+  const out: Settings = { ...DEFAULT_SETTINGS };
+  for (const { key, value } of rows) {
+    const n = Number(value);
+    if (key in out && Number.isFinite(n)) out[key as keyof Settings] = n;
+  }
+  return out;
 }
 
 /** The single Hallmark instance. */

@@ -1,0 +1,80 @@
+import { formatGhs, isAvailable, type MenuToday } from "@hungerbytes/core";
+import { useNavigate } from "react-router";
+import { useBalance, useMenuToday } from "../../lib/menu";
+import { useSession } from "../../lib/session";
+import { Button } from "../../ui";
+
+/** "Counter is busy · about 8 min wait", from the live queue. */
+export function waitLine({ waitSec, queueTriggerMinutes }: MenuToday["counter"]): string {
+  if (waitSec < 60) return "No queue · come straight to the counter";
+  const min = Math.ceil(waitSec / 60);
+  return waitSec > queueTriggerMinutes * 60
+    ? `Counter is busy · about ${min} min wait`
+    : `Short queue · about ${min} min wait`;
+}
+
+/** S2 · Home: balance, how busy the counter is, and what is on today. */
+export function S2Home() {
+  const { user, logout } = useSession();
+  const navigate = useNavigate();
+  const balance = useBalance();
+  const { menu, error, reload } = useMenuToday();
+
+  // Same data as S3; sold-out dishes are left off (fix 8).
+  const today = menu?.items.filter((i) => isAvailable(i)).map((i) => i.name);
+
+  return (
+    <main className="screen-phone">
+      {/* No balance chip on S2: the card below shows it (fix 2). */}
+      <header>
+        <p className="font-display text-bar font-bold">
+          Hunger<span className="text-brand">Bytes</span>
+        </p>
+      </header>
+      <h1 className="font-display text-screen font-bold">Hi, {user?.displayName.split(" ")[0]}</h1>
+      <p className="text-caption text-muted">Student ID and Meal Plan linked</p>
+
+      <section className="card" aria-label="Meal Plan balance">
+        <p className="text-caption text-muted">Meal Plan balance</p>
+        <p className="font-display text-number font-bold">
+          {balance === null ? "…" : formatGhs(balance)}
+        </p>
+      </section>
+
+      <section className="card" aria-label="Counter">
+        <p className="text-caption text-muted">Hallmark · Lunch</p>
+        <p className="text-body font-semibold">{menu ? waitLine(menu.counter) : "…"}</p>
+      </section>
+
+      <section className="card" aria-label="Today's menu">
+        <p className="text-caption text-muted">Today</p>
+        {error ? (
+          <p role="alert" className="text-body">
+            Couldn't load the menu.{" "}
+            <button className="font-semibold text-info underline" onClick={reload}>
+              Try again
+            </button>
+          </p>
+        ) : (
+          <p className="text-body">
+            {!today ? "…" : today.length ? today.join(" · ") : "Everything is sold out for now"}
+          </p>
+        )}
+      </section>
+
+      <div className="flex-1" />
+      <Button full onClick={() => navigate("/menu")}>
+        See today's menu
+      </Button>
+      <Button
+        variant="tertiary"
+        onClick={async () => {
+          await logout();
+          navigate("/login", { replace: true });
+        }}
+      >
+        Log out
+      </Button>
+    </main>
+  );
+}

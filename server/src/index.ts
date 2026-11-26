@@ -5,7 +5,10 @@ import { session } from "./middleware/session";
 import { admin } from "./routes/admin";
 import { auth } from "./routes/auth";
 import { health } from "./routes/health";
+import { kitchen } from "./routes/kitchen";
 import { live } from "./routes/live";
+import { me } from "./routes/me";
+import { menu } from "./routes/menu";
 
 const app = new Hono<AppEnv>().basePath("/api");
 
@@ -16,11 +19,16 @@ app.use("*", session());
 app.use("/counter/*", requireRole("counter"));
 app.use("/kitchen/*", requireRole("kitchen"));
 app.use("/admin/*", requireRole("admin"));
+app.use("/me/*", requireRole("student"));
+app.use("/menu/*", requireRole("student", "counter"));
 
 app.route("/health", health);
 app.route("/auth", auth);
 app.route("/live", live);
 app.route("/admin", admin);
+app.route("/kitchen", kitchen);
+app.route("/me", me);
+app.route("/menu", menu);
 
 app.notFound((c) => c.json({ error: "not_found" }, 404));
 app.onError((err, c) => {

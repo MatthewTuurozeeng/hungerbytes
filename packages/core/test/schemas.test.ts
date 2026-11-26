@@ -38,6 +38,11 @@ describe("schemas", () => {
       amount: 20,
     });
     expect(StockActionBody.safeParse({ action: "add", amount: -1 }).success).toBe(false);
+    expect(StockActionBody.parse({ action: "remove", amount: 1 })).toEqual({
+      action: "remove",
+      amount: 1,
+    });
+    expect(StockActionBody.safeParse({ action: "set", count: -1 }).success).toBe(false);
     expect(StockActionBody.safeParse({ action: "explode" }).success).toBe(false);
   });
 

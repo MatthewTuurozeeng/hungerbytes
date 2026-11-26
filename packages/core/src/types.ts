@@ -72,3 +72,25 @@ export const DEFAULT_SETTINGS: Settings = {
 /** What a rule returns when it can fail for a reason the user should see. */
 export type Result<T, E extends string = string> =
   { ok: true; value: T } | { ok: false; error: E; itemId?: ItemId };
+
+/** GET /menu/today: one dish with what is left right now. */
+export interface MenuTodayItem extends MenuItem {
+  left: number;
+  soldOut: boolean;
+}
+
+/** GET /menu/today. `counter` is the wait for someone ordering now (S2). */
+export interface MenuToday {
+  items: MenuTodayItem[];
+  counter: { ahead: number; waitSec: number; queueTriggerMinutes: number };
+}
+
+/** GET /kitchen/stock and POST /kitchen/stock/:itemId (K1). */
+export interface KitchenItem {
+  id: ItemId;
+  name: string;
+  left: number;
+  soldOut: boolean;
+  /** The kitchen's last change to this item can be undone. */
+  canUndo: boolean;
+}

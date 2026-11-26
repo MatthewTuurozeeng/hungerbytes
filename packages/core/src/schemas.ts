@@ -42,6 +42,7 @@ export const WalkupBody = z.object({
 // Kitchen: POST /kitchen/stock/:itemId
 export const StockActionBody = z.discriminatedUnion("action", [
   z.object({ action: z.literal("add"), amount: z.number().int().min(1).max(500) }),
+  z.object({ action: z.literal("remove"), amount: z.number().int().min(1).max(500) }),
   z.object({ action: z.literal("set"), count: z.number().int().min(0).max(1000) }),
   z.object({ action: z.literal("soldOut") }),
   z.object({ action: z.literal("undo") }),
