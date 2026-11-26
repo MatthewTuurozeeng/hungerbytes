@@ -1,7 +1,7 @@
-pnpm-lock.yaml
+package-lock.json
 dist
 .wrangler
-apps/api/drizzle
-apps/api/worker-configuration.d.ts
+server/drizzle
+server/worker-configuration.d.ts
 HungerBytes_Dev_Handoff
 README.md

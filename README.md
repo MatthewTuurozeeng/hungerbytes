@@ -93,7 +93,7 @@ Everything is free, needs no credit card, and does not go to sleep when traffic 
 | Alerts | **Web Push** (service worker) + live WebSocket | Free. SMS would cost money per message. |
 | Printing | Browser `window.print()` with an 80 mm coupon layout | Uses the printer the counter already has. |
 | Tests | **Vitest** (rules, API), **Playwright** (end to end) | Free, fast, run in CI. |
-| Tooling | **pnpm** workspaces, **Wrangler**, GitHub Actions | Wrangler runs Workers, D1 and the Durable Object locally, so we develop without using the daily free limits. |
+| Tooling | **npm** workspaces, **Wrangler**, GitHub Actions | Wrangler runs Workers, D1 and the Durable Object locally, so we develop without using the daily free limits. |
 
 ---
 
@@ -113,37 +113,35 @@ hungerbytes/
 │     │  ├─ schemas.ts      # Zod request/response shapes
 │     │  └─ types.ts
 │     └─ test/              # Vitest: one file per rule file
-├─ apps/
-│  ├─ api/                  # Cloudflare Worker (serves the API and the built web app)
-│  │  ├─ src/
-│  │  │  ├─ index.ts        # Hono app, route mounting, static assets
-│  │  │  ├─ routes/         # auth, menu, orders, counter, kitchen, admin, push, live
-│  │  │  ├─ middleware/     # session(), requireRole()
-│  │  │  ├─ hallmark/       # Hallmark Durable Object (live state, WebSockets, alarms)
-│  │  │  ├─ mealplan/       # MealPlanService interface + SimulatedMealPlan
-│  │  │  ├─ push/           # VAPID signing and sending
-│  │  │  └─ db/             # Drizzle schema, queries
-│  │  ├─ drizzle/           # generated SQL migrations
-│  │  ├─ seed/              # demo users, menu, balances
-│  │  └─ wrangler.jsonc
-│  └─ web/                  # React + Vite
-│     ├─ public/            # manifest.webmanifest, icons, sw.js
-│     └─ src/
-│        ├─ main.tsx, router.tsx
-│        ├─ ui/             # shared components and theme (from the design folder)
-│        ├─ lib/            # api client, session hook, live socket, push, print
-│        └─ roles/
-│           ├─ student/     # S1–S8, S5b
-│           ├─ counter/     # C1–C5, keyboard shortcuts, coupon layout
-│           ├─ kitchen/     # K1
-│           └─ admin/       # A1
+├─ server/                  # backend: Cloudflare Worker (serves the API and the built web app)
+│  ├─ src/
+│  │  ├─ index.ts           # Hono app, route mounting, static assets
+│  │  ├─ routes/            # auth, menu, orders, counter, kitchen, admin, push, live
+│  │  ├─ middleware/        # session(), requireRole()
+│  │  ├─ hallmark/          # Hallmark Durable Object (live state, WebSockets, alarms)
+│  │  ├─ mealplan/          # MealPlanService interface + SimulatedMealPlan
+│  │  ├─ push/              # VAPID signing and sending
+│  │  └─ db/                # Drizzle schema, queries
+│  ├─ drizzle/              # generated SQL migrations
+│  ├─ seed/                 # demo users, menu, balances
+│  └─ wrangler.jsonc
+├─ client/                  # frontend: React + Vite
+│  ├─ public/               # manifest.webmanifest, icons, sw.js
+│  └─ src/
+│     ├─ main.tsx, router.tsx
+│     ├─ ui/                # shared components and theme (from the design folder)
+│     ├─ lib/               # api client, session hook, live socket, push, print
+│     └─ roles/
+│        ├─ student/        # S1–S8, S5b
+│        ├─ counter/        # C1–C5, keyboard shortcuts, coupon layout
+│        ├─ kitchen/        # K1
+│        └─ admin/          # A1
 ├─ e2e/                     # Playwright tests and the rush simulator
 ├─ .github/workflows/ci.yml
-├─ pnpm-workspace.yaml
 └─ README.md
 ```
 
-**Rule of thumb:** if it is a decision about cafeterias (who is ahead, what expires, what can be afforded), it goes in `packages/core`. If it is about HTTP, storage or screens, it goes in `apps/`.
+**Rule of thumb:** if it is a decision about cafeterias (who is ahead, what expires, what can be afforded), it goes in `packages/core`. If it is about HTTP, storage or screens, it goes in `client/` (screens) or `server/` (HTTP, storage).
 
 ---
 
@@ -155,13 +153,13 @@ hungerbytes/
 |---|---|---|
 | 1. Account | `users.role` is `student`, `counter`, `kitchen` or `admin`. Staff accounts are seeded or created by an admin only. | D1 |
 | 2. Login | Checks the password hash, creates a session, sets an `HttpOnly; Secure; SameSite=Lax` cookie, returns the role. | `routes/auth.ts` |
-| 3. Redirect | Sends each role to its home: `/`, `/counter`, `/kitchen`, `/admin`. | `web/src/router.tsx` |
+| 3. Redirect | Sends each role to its home: `/`, `/counter`, `/kitchen`, `/admin`. | `client/src/router.tsx` |
 | 4. Route guard | A student who types `/counter` is sent back to `/`. Each role's screens are a separate lazy-loaded chunk, so students never download staff code. | `RequireRole` component |
 | 5. Server check | **The real protection.** Every staff endpoint runs `requireRole(...)`. Wrong role returns `403`, whatever the browser shows. | `middleware/requireRole.ts` |
 | 6. Own data only | Student endpoints read the user ID from the session, never from the URL or body. | all student routes |
 
 ```ts
-// apps/api/src/middleware/requireRole.ts
+// server/src/middleware/requireRole.ts
 export const requireRole = (...roles: Role[]) =>
   createMiddleware<AppEnv>(async (c, next) => {
     const user = c.get("user");
@@ -174,7 +172,7 @@ app.post("/api/counter/charge", requireRole("counter"), charge);
 ```
 
 ```tsx
-// apps/web/src/router.tsx
+// client/src/router.tsx
 const Counter = lazy(() => import("./roles/counter"));
 <Route path="/counter/*" element={<RequireRole role="counter"><Counter /></RequireRole>} />
 ```
@@ -292,21 +290,21 @@ type Live =
 
 ## 9. Getting started
 
-**You need:** Node.js 20+, pnpm (`npm i -g pnpm`), a free Cloudflare account, Git.
+**You need:** Node.js 20+ (comes with npm), a free Cloudflare account, Git.
 
 ```bash
 git clone <repo-url> hungerbytes && cd hungerbytes
-pnpm install
+npm install
 
 # create the local database and load demo data
-pnpm --filter api db:migrate:local
-pnpm --filter api db:seed:local
+npm run db:migrate:local -w server
+npm run db:seed:local -w server
 
 # run everything locally (API + Durable Object + D1 + web app)
-pnpm dev
+npm run dev
 ```
 
-`pnpm dev` runs Vite for the app and `wrangler dev` for the API, with Vite proxying `/api` to Wrangler. Open http://localhost:5173.
+`npm run dev` runs Vite for the app and `wrangler dev` for the API, with Vite proxying `/api` to Wrangler. Open http://localhost:5173.
 
 **Demo accounts (seed data)**
 
@@ -321,7 +319,7 @@ pnpm dev
 
 **Menu seed:** Jollof rice 15.00, Fried chicken 15.00, Fried fish 20.00, Boiled egg 5.00, Waakye 18.00, Banku 50.00, each with 30 portions.
 
-**`apps/api/wrangler.jsonc` (outline)**
+**`server/wrangler.jsonc` (outline)**
 
 ```jsonc
 {
@@ -329,7 +327,7 @@ pnpm dev
   "main": "src/index.ts",
   "compatibility_date": "<today>",
   "assets": {
-    "directory": "../web/dist",
+    "directory": "../client/dist",
     "not_found_handling": "single-page-application",
     "run_worker_first": ["/api/*"]
   },
@@ -347,13 +345,13 @@ pnpm dev
 
 | Command | What it does |
 |---|---|
-| `pnpm dev` | Run the whole app locally |
-| `pnpm test` | Vitest for `core` and `api` |
-| `pnpm e2e` | Playwright end-to-end tests |
-| `pnpm rush` | Run the lunch-rush simulator against local |
-| `pnpm --filter api db:generate` | Generate a migration from the Drizzle schema |
-| `pnpm --filter api db:migrate:local` / `db:migrate:remote` | Apply migrations |
-| `pnpm deploy` | Build the web app and deploy the Worker |
+| `npm run dev` | Run the whole app locally |
+| `npm test` | Vitest for `core` and `api` |
+| `npm run e2e` | Playwright end-to-end tests |
+| `npm run rush` | Run the lunch-rush simulator against local |
+| `npm run db:generate -w server` | Generate a migration from the Drizzle schema |
+| `npm run db:migrate:local -w server` / `db:migrate:remote` | Apply migrations |
+| `npm run deploy` | Build the web app and deploy the Worker |
 
 ---
 
@@ -369,9 +367,9 @@ Build in this order. Each feature ends with something you can click through and 
 
 **Goal:** an empty app that builds, tests and deploys, so every later feature ships the same way.
 
-- Set up pnpm workspaces with `packages/core`, `apps/api`, `apps/web`, TypeScript strict mode, ESLint, Prettier.
-- Scaffold Vite + React + Tailwind v4 in `apps/web`; add the shared `ui/` components and theme from the design folder.
-- Scaffold the Hono Worker in `apps/api` serving `/api/health` and the built web app.
+- Set up npm workspaces with `packages/core`, `server`, `client`, TypeScript strict mode, ESLint, Prettier.
+- Scaffold Vite + React + Tailwind v4 in `client`; add the shared `ui/` components and theme from the design folder.
+- Scaffold the Hono Worker in `server` serving `/api/health` and the built web app.
 - Create the D1 database (`wrangler d1 create hungerbytes`) and add the binding.
 - GitHub Actions: install, typecheck, lint, test on every pull request.
 - First deploy to `hungerbytes.<account>.workers.dev`.
@@ -405,7 +403,7 @@ Build in this order. Each feature ends with something you can click through and 
 
 **Goal:** the tables from section 7 and realistic demo data.
 
-- Drizzle schema in `apps/api/src/db/schema.ts`; generate and apply migrations locally and remotely.
+- Drizzle schema in `server/src/db/schema.ts`; generate and apply migrations locally and remotely.
 - Seed script: demo users with hashed passwords, balances, menu, today's stock, default settings.
 - Indexes on everything we search by: `orders(date, pin)`, `orders(date, status)`, `orders(user_id, date)`, `users(username)`, `sessions(token_hash)`.
 
@@ -581,7 +579,7 @@ Build in this order. Each feature ends with something you can click through and 
 
 **Goal:** prove it works under a lunch rush and is ready to show.
 
-- `pnpm rush`: scripted rush against local or a staging deploy. 40 students confirm over 2 minutes, a "cashier bot" charges every 25 s, some students cancel, one never comes. Prints a timeline and asserts:
+- `npm run rush`: scripted rush against local or a staging deploy. 40 students confirm over 2 minutes, a "cashier bot" charges every 25 s, some students cancel, one never comes. Prints a timeline and asserts:
   - the queue started at the right time
   - nobody was called twice
   - the no-show expired and its portions came back
@@ -603,7 +601,7 @@ Build in this order. Each feature ends with something you can click through and 
 | Rules | Vitest | Everything in `packages/core` | Every commit (CI) |
 | API | Vitest + Cloudflare's Workers test environment | Routes, roles, `Hallmark` behaviour with local D1 | Every pull request |
 | End to end | Playwright | The five scenarios from the heuristic evaluation, role access, double charge, sold-out race | Every pull request to `main` |
-| Load | `pnpm rush` | The lunch rush | Before every demo and release |
+| Load | `npm run rush` | The lunch rush | Before every demo and release |
 | With people | Mock counter with 10–15 classmates | Real timings vs the ~5 s KLM estimate for the PIN step; usability tasks | Milestone 3 |
 
 **The five scenarios (end-to-end tests):**
@@ -623,9 +621,9 @@ wrangler login
 wrangler d1 create hungerbytes              # once; copy the id into wrangler.jsonc
 wrangler secret put VAPID_PRIVATE_KEY       # once
 wrangler secret put SESSION_SECRET          # once
-pnpm --filter api db:migrate:remote
-pnpm --filter api db:seed:remote            # demo data
-pnpm deploy                                 # builds apps/web, deploys apps/api with assets
+npm run db:migrate:remote -w server
+npm run db:seed:remote -w server            # demo data
+npm run deploy                              # builds client, deploys server with assets
 ```
 
 - **URL:** `https://hungerbytes.<account>.workers.dev`
@@ -663,7 +661,7 @@ Free-tier limits stop service when exceeded; they do not bill. They reset at 00:
 1. **Problem (30 s):** the Hallmark queue, our research numbers.
 2. **Student (90 s):** log in as Ama → balance and live wait on S2 → add jollof and chicken → egg is blocked → confirm → PIN `482 19`.
 3. **Kitchen (30 s):** on a second screen, chicken drops by one; mark waakye sold out and show S3 update live.
-4. **Queue (60 s):** start `pnpm rush` → Ama is in the virtual queue, the count falls → her phone buzzes "Come now".
+4. **Queue (60 s):** start `npm run rush` → Ama is in the virtual queue, the count falls → her phone buzzes "Come now".
 5. **Counter (60 s):** Ben types `482 19` → C2 → Enter → coupon prints. Press Enter twice to show the single charge.
 6. **Security (30 s):** as Ama, open `/counter` → bounced back; call the charge API → 403.
 7. **Admin (30 s):** change "come now" to 5 people → students called immediately; export the timing log and show seconds per student against the KLM estimate.
