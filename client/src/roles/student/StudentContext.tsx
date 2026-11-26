@@ -1,4 +1,4 @@
-import type { CurrentOrder } from "@hungerbytes/core";
+import { isOpen, type CurrentOrder } from "@hungerbytes/core";
 import {
   createContext,
   useCallback,
@@ -66,6 +66,11 @@ export function StudentProvider({ children }: { children: ReactNode }) {
   // Live position and status of the student's own order.
   useLive((m) => {
     if (m.t !== "order") return;
+    // Cancelled (e.g. in another tab), expired or paid: no open order any more.
+    if (!isOpen(m.status)) {
+      setOrder(null);
+      return;
+    }
     setOrder((o) =>
       o ? { ...o, status: m.status, ahead: m.ahead, waitSec: m.waitSec, deadline: m.deadline } : o,
     );

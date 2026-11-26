@@ -7,9 +7,9 @@ import {
   leftLabel,
   type MenuTodayItem,
 } from "@hungerbytes/core";
-import { Link, useNavigate } from "react-router";
+import { useNavigate } from "react-router";
 import { useMenuToday } from "../../lib/menu";
-import { Button, Chip, DishRow } from "../../ui";
+import { BackLink, Button, Chip, DishRow } from "../../ui";
 import { useStudent } from "./StudentContext";
 
 export const itemsLabel = (n: number) => `${n} item${n === 1 ? "" : "s"}`;
@@ -40,14 +40,7 @@ export function S3Menu() {
     <main className="screen-phone">
       <header className="flex items-center justify-between gap-3">
         <div className="flex items-center gap-2">
-          {/* Back arrow at the top left, keeping the cart (fix 1). */}
-          <Link
-            to="/"
-            aria-label="Back"
-            className="-ml-2 inline-flex size-11 items-center justify-center rounded-button text-screen focus-visible:outline-2 focus-visible:outline-info"
-          >
-            ←
-          </Link>
+          <BackLink to="/" />
           <h1 className="font-display text-screen font-bold">Today's menu</h1>
         </div>
         {/* Always "GH₵ X left" (fix 2). */}

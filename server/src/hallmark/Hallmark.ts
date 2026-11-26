@@ -26,14 +26,19 @@
 import {
   DEFAULT_SETTINGS,
   ORDER_STATUSES,
+  applyEdit,
   canAffordItems,
+  canMove,
   deadlineFor,
+  diffItems,
+  editOrder as editOrderRule,
   estimatedWaitSeconds,
   generatePin,
   isOpen,
   kitchenAction,
   orderTotal,
   peopleAhead,
+  release,
   serviceSeconds,
   startStatus,
   take,
@@ -48,6 +53,7 @@ import {
   type OrderItem,
   type Role,
   type Settings,
+  type Stock,
   type StockActionBody,
 } from "@hungerbytes/core";
 import { DurableObject } from "cloudflare:workers";
@@ -91,6 +97,25 @@ interface UndoStore {
 export type ConfirmResult =
   | { ok: true; order: CurrentOrder }
   | { ok: false; error: ConfirmError; itemId?: string; balancePesewas?: number };
+
+type NoOrderError = "no_open_order" | "already_paid";
+
+export type EditResult =
+  | { ok: true; order: CurrentOrder }
+  | {
+      ok: false;
+      error:
+        | NoOrderError
+        | "not_editable"
+        | "unknown_item"
+        | "sold_out"
+        | "not_enough_balance"
+        | "no_meal_plan";
+      itemId?: string;
+      balancePesewas?: number;
+    };
+
+export type CancelResult = { ok: true } | { ok: false; error: NoOrderError };
 
 export type KitchenActionResult =
   { ok: true; items: KitchenItem[] } | { ok: false; error: KitchenError | "unknown_item" };
@@ -421,21 +446,11 @@ export class Hallmark extends DurableObject<Env> {
     await this.ensureToday();
     if (this.openOrderOf(userId)) return { ok: false, error: "has_open_order" };
 
-    const items: OrderItem[] = [];
-    for (const id of itemIds) {
-      const m = this.menu.get(id);
-      if (!m) return { ok: false, error: "unknown_item", itemId: id };
-      items.push({ itemId: id, pricePesewas: m.pricePesewas });
-    }
-
-    const [account] = await this.db
-      .select({ balance: schema.mealPlanAccounts.balancePesewas })
-      .from(schema.mealPlanAccounts)
-      .where(eq(schema.mealPlanAccounts.userId, userId));
-    if (!account) return { ok: false, error: "no_meal_plan" };
-    if (!canAffordItems(account.balance, items)) {
-      return { ok: false, error: "not_enough_balance", balancePesewas: account.balance };
-    }
+    const priced = this.priceItems(itemIds);
+    if (!priced.ok) return priced;
+    const items = priced.items;
+    const money = await this.checkBalance(userId, items);
+    if (money) return money;
 
     const taken = take(Object.fromEntries(this.stock), itemIds);
     if (!taken.ok) return { ok: false, error: "sold_out", itemId: taken.itemId };
@@ -471,12 +486,7 @@ export class Hallmark extends DurableObject<Env> {
       ...items.map((i) =>
         this.db.insert(schema.orderItems).values({ orderId: order.id, ...i, qty: 1 }),
       ),
-      ...itemIds.map((id) =>
-        this.db
-          .update(schema.dailyStock)
-          .set({ portionsLeft: taken.value[id]!.left })
-          .where(and(eq(schema.dailyStock.date, this.date), eq(schema.dailyStock.itemId, id))),
-      ),
+      ...this.stockWrites(taken.value, itemIds),
     ]);
 
     for (const id of itemIds) this.stock.set(id, { id, ...taken.value[id]! });
@@ -487,14 +497,165 @@ export class Hallmark extends DurableObject<Env> {
     const view = this.orderView(order);
     await this.broadcast("all", this.stockMessage());
     await this.broadcast(["counter", "kitchen"], this.counterMessage());
-    await this.sendToUser(userId, {
+    await this.sendToUser(userId, this.orderMessage(view));
+    return { ok: true, order: view };
+  }
+
+  /** Today's price for each item; refuses items not on today's menu. */
+  private priceItems(
+    itemIds: string[],
+    keep: OrderItem[] = [],
+  ): { ok: true; items: OrderItem[] } | { ok: false; error: "unknown_item"; itemId: string } {
+    const items: OrderItem[] = [];
+    for (const id of itemIds) {
+      // An item already in the order keeps the price it was ordered at.
+      const kept = keep.find((k) => k.itemId === id);
+      const m = this.menu.get(id);
+      if (kept) items.push(kept);
+      else if (m) items.push({ itemId: id, pricePesewas: m.pricePesewas });
+      else return { ok: false, error: "unknown_item", itemId: id };
+    }
+    return { ok: true, items };
+  }
+
+  /** null if the student's Meal Plan covers these items, otherwise why not. */
+  private async checkBalance(
+    userId: string,
+    items: OrderItem[],
+  ): Promise<{
+    ok: false;
+    error: "no_meal_plan" | "not_enough_balance";
+    balancePesewas?: number;
+  } | null> {
+    const [account] = await this.db
+      .select({ balance: schema.mealPlanAccounts.balancePesewas })
+      .from(schema.mealPlanAccounts)
+      .where(eq(schema.mealPlanAccounts.userId, userId));
+    if (!account) return { ok: false, error: "no_meal_plan" };
+    if (!canAffordItems(account.balance, items)) {
+      return { ok: false, error: "not_enough_balance", balancePesewas: account.balance };
+    }
+    return null;
+  }
+
+  /** Why a student without an open order cannot change one: paid already, or none at all. */
+  private async noOpenOrder(userId: string): Promise<{ ok: false; error: NoOrderError }> {
+    const [paid] = await this.db
+      .select({ id: schema.orders.id })
+      .from(schema.orders)
+      .where(
+        and(
+          eq(schema.orders.date, this.date),
+          eq(schema.orders.userId, userId),
+          inArray(schema.orders.status, ["PAID", "COLLECTED"]),
+        ),
+      )
+      .limit(1);
+    return { ok: false, error: paid ? "already_paid" : "no_open_order" };
+  }
+
+  /** Write the order's new stock levels for these items, as statements for a D1 batch. */
+  private stockWrites(levels: Stock, itemIds: string[]) {
+    return itemIds.map((id) =>
+      this.db
+        .update(schema.dailyStock)
+        .set({ portionsLeft: levels[id]!.left })
+        .where(and(eq(schema.dailyStock.date, this.date), eq(schema.dailyStock.itemId, id))),
+    );
+  }
+
+  private orderMessage(view: CurrentOrder): Live {
+    return {
       t: "order",
       status: view.status,
       ahead: view.ahead,
       waitSec: view.waitSec,
       deadline: view.deadline,
-    });
+    };
+  }
+
+  /**
+   * Change the items of the student's open order (S6). Removed portions go back
+   * and added ones are taken in one step; the PIN, ticket and place stay the same.
+   */
+  async editOrder(userId: string, itemIds: string[]): Promise<EditResult> {
+    return this.exclusive(() => this.editOrderNow(userId, itemIds));
+  }
+
+  private async editOrderNow(userId: string, itemIds: string[]): Promise<EditResult> {
+    await this.ensureToday();
+    const order = this.openOrderOf(userId);
+    if (!order) return this.noOpenOrder(userId);
+
+    const priced = this.priceItems(itemIds, order.items);
+    if (!priced.ok) return priced;
+    const edited = editOrderRule({ ...order, items: order.items }, priced.items);
+    if (!edited.ok) return { ok: false, error: "not_editable" };
+    const money = await this.checkBalance(userId, priced.items);
+    if (money) return money;
+
+    const before = order.items.map((i) => i.itemId);
+    const stock = applyEdit(Object.fromEntries(this.stock), before, itemIds);
+    if (!stock.ok) return { ok: false, error: "sold_out", itemId: stock.itemId };
+    const { removed, added } = diffItems(before, itemIds);
+
+    await this.db.batch([
+      this.db.delete(schema.orderItems).where(eq(schema.orderItems.orderId, order.id)),
+      ...priced.items.map((i) =>
+        this.db.insert(schema.orderItems).values({ orderId: order.id, ...i, qty: 1 }),
+      ),
+      this.db
+        .update(schema.orders)
+        .set({ totalPesewas: orderTotal(priced.items) })
+        .where(eq(schema.orders.id, order.id)),
+      ...this.stockWrites(stock.value, [...removed, ...added]),
+    ]);
+
+    for (const id of [...removed, ...added]) this.stock.set(id, { id, ...stock.value[id]! });
+    order.items = priced.items;
+
+    const view = this.orderView(order);
+    if (removed.length || added.length) await this.broadcast("all", this.stockMessage());
+    await this.sendToUser(userId, this.orderMessage(view));
     return { ok: true, order: view };
+  }
+
+  /** Cancel the student's open order (S5b): portions go back and it leaves the queue. */
+  async cancelOrder(userId: string): Promise<CancelResult> {
+    return this.exclusive(() => this.cancelOrderNow(userId));
+  }
+
+  private async cancelOrderNow(userId: string): Promise<CancelResult> {
+    await this.ensureToday();
+    const order = this.openOrderOf(userId);
+    if (!order) return this.noOpenOrder(userId);
+    if (!canMove(order.status, "CANCELLED")) return { ok: false, error: "already_paid" };
+
+    const itemIds = order.items.map((i) => i.itemId);
+    const stock = release(Object.fromEntries(this.stock), itemIds);
+    const now = new Date().toISOString();
+
+    await this.db.batch([
+      this.db
+        .update(schema.orders)
+        .set({ status: "CANCELLED", cancelledAt: now })
+        .where(eq(schema.orders.id, order.id)),
+      ...this.stockWrites(stock, itemIds),
+    ]);
+
+    for (const id of itemIds) this.stock.set(id, { id, ...stock[id]! });
+    this.openOrders.delete(order.id);
+
+    await this.broadcast("all", this.stockMessage());
+    await this.broadcast(["counter", "kitchen"], this.counterMessage());
+    await this.sendToUser(userId, {
+      t: "order",
+      status: "CANCELLED",
+      ahead: 0,
+      waitSec: 0,
+      deadline: now,
+    });
+    return { ok: true };
   }
 
   private counterMessage(): Live {

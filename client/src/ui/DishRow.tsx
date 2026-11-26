@@ -4,8 +4,11 @@
 import { formatGhs } from "@hungerbytes/core";
 import { Button } from "./Button";
 
-/** "view" shows the dish with no action, e.g. browsing the menu before the cart exists. */
-type State = "view" | "add" | "added" | "remove" | "soldout" | "unaffordable";
+/**
+ * "view" shows the dish with no action. "removed" is a dish taken out of an
+ * order on S6, greyed with "Removed · Undo" (fix 6).
+ */
+type State = "view" | "add" | "added" | "remove" | "removed" | "soldout" | "unaffordable";
 
 export function DishRow({
   name,
@@ -22,13 +25,18 @@ export function DishRow({
   onAction?: () => void;
 }) {
   const soldOut = state === "soldout";
+  const removed = state === "removed";
   return (
     <div
       className={`flex min-h-[75px] items-center gap-2.5 rounded-card border-[1.5px] border-line p-2.5 ${soldOut ? "bg-disabled" : "bg-surface"}`}
     >
       <div className="h-[54px] w-11 shrink-0 rounded-[10px] bg-plate" aria-hidden />
       <div className="min-w-0 flex-1">
-        <p className="truncate text-body font-semibold">{name}</p>
+        <p
+          className={`truncate text-body font-semibold ${removed ? "text-muted line-through" : ""}`}
+        >
+          {name}
+        </p>
         <p className="text-caption text-muted">{formatGhs(pricePesewas)}</p>
         {note && !soldOut && <p className="text-caption font-semibold text-warn">{note}</p>}
         {state === "unaffordable" && <p className="text-caption text-warn">Not enough balance</p>}
@@ -52,6 +60,14 @@ export function DishRow({
         <Button variant="primary" disabled>
           Add
         </Button>
+      )}
+      {removed && (
+        <span className="flex items-center gap-2">
+          <span className="text-caption text-muted">Removed ·</span>
+          <Button variant="secondary" onClick={onAction} aria-label={`Undo removing ${name}`}>
+            Undo
+          </Button>
+        </span>
       )}
       {soldOut && <span className="text-caption font-semibold text-warn">Sold out</span>}
     </div>

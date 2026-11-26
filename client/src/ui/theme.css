@@ -93,3 +93,13 @@ body {
     border-bottom: 1px solid var(--color-line);
   }
 }
+
+/* S5b bottom sheet slides up (only when motion is allowed). */
+@keyframes sheet-up {
+  from {
+    transform: translateY(100%);
+  }
+  to {
+    transform: translateY(0);
+  }
+}

@@ -8,10 +8,10 @@ import {
   type CurrentOrder,
 } from "@hungerbytes/core";
 import { useState } from "react";
-import { Link, Navigate, useNavigate } from "react-router";
+import { Navigate, useNavigate } from "react-router";
 import { ApiError, api } from "../../lib/api";
 import { useMenuToday } from "../../lib/menu";
-import { Button, Chip } from "../../ui";
+import { BackLink, Button, Chip } from "../../ui";
 import { useStudent } from "./StudentContext";
 
 /**
@@ -65,13 +65,7 @@ export function S4Review() {
     <main className="screen-phone">
       <header className="flex items-center justify-between gap-3">
         <div className="flex items-center gap-2">
-          <Link
-            to="/menu"
-            aria-label="Back"
-            className="-ml-2 inline-flex size-11 items-center justify-center rounded-button text-screen focus-visible:outline-2 focus-visible:outline-info"
-          >
-            ←
-          </Link>
+          <BackLink to="/menu" />
           <h1 className="font-display text-screen font-bold">Your order</h1>
         </div>
         {balance !== null && (

@@ -1,5 +1,5 @@
 import { formatGhs, formatPin, isAvailable, type MenuToday } from "@hungerbytes/core";
-import { useNavigate } from "react-router";
+import { useLocation, useNavigate } from "react-router";
 import { useMenuToday } from "../../lib/menu";
 import { useSession } from "../../lib/session";
 import { Button } from "../../ui";
@@ -18,6 +18,7 @@ export function waitLine({ waitSec, queueTriggerMinutes }: MenuToday["counter"])
 export function S2Home() {
   const { user, logout } = useSession();
   const navigate = useNavigate();
+  const notice = (useLocation().state as { notice?: string } | null)?.notice;
   const { balance, order } = useStudent();
   const { menu, error, reload } = useMenuToday();
 
@@ -34,6 +35,14 @@ export function S2Home() {
       </header>
       <h1 className="font-display text-screen font-bold">Hi, {user?.displayName.split(" ")[0]}</h1>
       <p className="text-caption text-muted">Student ID and Meal Plan linked</p>
+      {notice && (
+        <p
+          role="status"
+          className="rounded-card bg-good-tint p-3 text-body font-semibold text-good"
+        >
+          {notice}
+        </p>
+      )}
 
       <section className="card" aria-label="Meal Plan balance">
         <p className="text-caption text-muted">Meal Plan balance</p>

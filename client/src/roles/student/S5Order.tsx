@@ -2,18 +2,20 @@ import { formatGhs, formatPin } from "@hungerbytes/core";
 import { useEffect, useState } from "react";
 import { Navigate, useNavigate } from "react-router";
 import { clock, minutesUntil } from "../../lib/time";
-import { Button, Chip } from "../../ui";
+import { BackLink, Button, Chip } from "../../ui";
+import { S5bCancelSheet } from "./S5bCancelSheet";
 import { useStudent } from "./StudentContext";
 
 /**
  * S5 · Order confirmed: the PIN, the items, "Charged to your Meal Plan at the
- * counter" (fix 9) and how long the food is held. Edit and Cancel come in F7;
- * the live queue view (S7) in F9.
+ * counter" (fix 9) and how long the food is held. Edit (S6) and Cancel (S5b)
+ * until the order is paid. The live queue view (S7) comes in F9.
  */
 export function S5Order() {
   const navigate = useNavigate();
-  const { order } = useStudent();
+  const { order, setOrder } = useStudent();
   const now = useNow();
+  const [cancelling, setCancelling] = useState(false);
 
   if (order === undefined) {
     return (
@@ -31,7 +33,10 @@ export function S5Order() {
   return (
     <main className="screen-phone">
       <header className="flex items-center justify-between gap-3">
-        <h1 className="font-display text-screen font-bold">Order confirmed</h1>
+        <div className="flex items-center gap-2">
+          <BackLink to="/" />
+          <h1 className="font-display text-screen font-bold">Order confirmed</h1>
+        </div>
         <Chip tone="good">Food held ✓</Chip>
       </header>
       <p className="text-caption text-muted">Show this PIN at the Hallmark counter</p>
@@ -75,9 +80,26 @@ export function S5Order() {
       </p>
 
       <div className="flex-1" />
-      <Button variant="secondary" full onClick={() => navigate("/")}>
-        Back to home
+      <Button variant="secondary" full onClick={() => navigate("/order/edit")}>
+        Edit order
       </Button>
+      <Button variant="tertiary" full onClick={() => setCancelling(true)}>
+        Cancel order
+      </Button>
+
+      {cancelling && (
+        <S5bCancelSheet
+          pin={order.pin}
+          onKeep={() => setCancelling(false)}
+          onCancelled={() => {
+            navigate("/", {
+              replace: true,
+              state: { notice: "Order cancelled. Nothing was charged." },
+            });
+            setOrder(null);
+          }}
+        />
+      )}
     </main>
   );
 }

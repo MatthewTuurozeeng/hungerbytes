@@ -9,6 +9,9 @@ const STATUS = {
   not_enough_balance: 409,
   no_meal_plan: 409,
   unknown_item: 400,
+  not_editable: 409,
+  already_paid: 409,
+  no_open_order: 404,
 } as const;
 
 /**
@@ -32,4 +35,21 @@ export const orders = new Hono<AppEnv>()
     const order = await getHallmark(c.env).currentOrder(c.get("user")!.id);
     if (!order) return c.json({ error: "no_open_order" }, 404);
     return c.json({ order });
+  })
+  /** Edit the items (S6): same PIN, same ticket, same place in the queue. */
+  .patch("/current", async (c) => {
+    const parsed = OrderBody.safeParse(await c.req.json().catch(() => null));
+    if (!parsed.success) return c.json({ error: "invalid_request" }, 400);
+    const result = await getHallmark(c.env).editOrder(c.get("user")!.id, parsed.data.itemIds);
+    if (!result.ok) {
+      const { error, itemId, balancePesewas } = result;
+      return c.json({ error, itemId, balancePesewas }, STATUS[error]);
+    }
+    return c.json({ order: result.order });
+  })
+  /** Cancel (S5b): portions go back and the order leaves the queue. Nothing was charged. */
+  .delete("/current", async (c) => {
+    const result = await getHallmark(c.env).cancelOrder(c.get("user")!.id);
+    if (!result.ok) return c.json({ error: result.error }, STATUS[result.error]);
+    return c.json({ ok: true });
   });

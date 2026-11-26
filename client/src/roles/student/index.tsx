@@ -3,9 +3,10 @@ import { S2Home } from "./S2Home";
 import { S3Menu } from "./S3Menu";
 import { S4Review } from "./S4Review";
 import { S5Order } from "./S5Order";
+import { S6Edit } from "./S6Edit";
 import { StudentProvider } from "./StudentContext";
 
-/** Student app (S2–S8). F6: home, menu with cart, review, and the PIN. */
+/** Student app (S2–S8). F7: home, menu, review, PIN, edit and cancel. */
 export default function Student() {
   return (
     <StudentProvider>
@@ -14,6 +15,7 @@ export default function Student() {
         <Route path="menu" element={<S3Menu />} />
         <Route path="review" element={<S4Review />} />
         <Route path="order" element={<S5Order />} />
+        <Route path="order/edit" element={<S6Edit />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
     </StudentProvider>
