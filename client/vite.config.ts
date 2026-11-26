@@ -6,7 +6,7 @@ export default defineConfig({
   plugins: [react(), tailwindcss()],
   server: {
     port: 5173,
-    // `pnpm dev` runs `wrangler dev` on 8787; ws: true is for /api/live (F4).
+    // `npm run dev` runs `wrangler dev` on 8787; ws: true is for /api/live (F4).
     proxy: { "/api": { target: "http://localhost:8787", ws: true } },
   },
 });

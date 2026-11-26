@@ -1,5 +1,5 @@
 {
-  "name": "api",
+  "name": "server",
   "version": "0.0.0",
   "private": true,
   "type": "module",
@@ -11,7 +11,7 @@
     "cf-typegen": "wrangler types"
   },
   "dependencies": {
-    "@hungerbytes/core": "workspace:*",
+    "@hungerbytes/core": "*",
     "hono": "^4.13.22"
   },
   "devDependencies": {

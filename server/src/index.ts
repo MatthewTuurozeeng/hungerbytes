@@ -12,6 +12,6 @@ app.onError((err, c) => {
   return c.json({ error: "server_error" }, 500);
 });
 
-// Requests outside /api never reach the Worker: Cloudflare serves them from ../web/dist
+// Requests outside /api never reach the Worker: Cloudflare serves them from ../client/dist
 // (see "run_worker_first" in wrangler.jsonc).
 export default app;
