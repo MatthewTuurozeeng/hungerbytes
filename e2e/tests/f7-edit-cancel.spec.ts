@@ -1,7 +1,13 @@
 import { expect, test, type Page } from "@playwright/test";
 import { apiAs, resetToday, signedInPage } from "./helpers";
 
-type Order = { pin: string; ticket: number; ahead: number; items: { itemId: string }[] };
+type Order = {
+  id: string;
+  pin: string;
+  ticket: number;
+  ahead: number;
+  items: { itemId: string }[];
+};
 
 const dish = (page: Page, name: string) => page.getByRole("listitem").filter({ hasText: name });
 
@@ -99,6 +105,39 @@ test.describe("F7 · edit and cancel", () => {
     await expect(esi.getByRole("button", { name: "See today's menu" })).toBeVisible();
     expect(await k1("banku")).toBe(30);
     expect(await k1("jollof")).toBe(30);
+  });
+
+  test("a student reaches Edit from home, can edit once called, and not once paid", async ({
+    browser,
+  }) => {
+    const order = await orderAs("ama", ["jollof"]);
+    const ama = await signedInPage(browser, "ama");
+
+    // From S2: View my order → S5 → Edit order. Ama has nobody ahead, so she is CALLED.
+    await ama.getByRole("button", { name: /View my order/ }).click();
+    await expect(ama.getByText("Come to the counter now")).toBeVisible();
+    await ama.getByRole("button", { name: "Edit order" }).click();
+    await dish(ama, "Boiled egg").getByRole("button", { name: "Add" }).click();
+    await ama.getByRole("button", { name: "Save changes" }).click();
+    await expect(ama).toHaveURL("/order");
+    await expect(ama.getByRole("region", { name: "Items" })).toContainText("Boiled egg");
+    expect((await currentOrder("ama")).pin).toBe(order.pin);
+
+    // The counter charges it: S5 closes, S2 says it's paid, and there is nothing to edit.
+    const ben = await apiAs("ben");
+    expect((await ben.post(`/api/counter/orders/${order.id}/charge`, { data: {} })).status()).toBe(
+      200,
+    );
+    await ben.dispose();
+    await expect(ama).toHaveURL("/");
+    await expect(ama.getByText("Paid ✓ Collect your food with your coupon.")).toBeVisible();
+    await ama.goto("/order/edit");
+    await expect(ama).toHaveURL("/");
+    const api = await apiAs("ama");
+    const res = await api.patch("/api/orders/current", { data: { itemIds: ["egg"] } });
+    expect(res.status()).toBe(409);
+    expect(await res.json()).toEqual({ error: "already_paid" });
+    await api.dispose();
   });
 
   test("a cancel in another tab closes S5 here too", async ({ browser }) => {

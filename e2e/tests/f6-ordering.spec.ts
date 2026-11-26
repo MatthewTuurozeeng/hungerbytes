@@ -64,10 +64,15 @@ test.describe("F6 · ordering: cart, review, confirm, PIN", () => {
       await expect(page.getByRole("button", { name: "Confirm order" })).toBeEnabled();
     }
 
-    await Promise.all([
-      esi.getByRole("button", { name: "Confirm order" }).click(),
-      kofi.getByRole("button", { name: "Confirm order" }).click(),
-    ]);
+    // If one confirm lands first, the live stock update can reach the other phone
+    // before its click: Confirm is then disabled with "just sold out". That is a
+    // correct outcome too, so a click that can't happen is not a failure.
+    const confirm = (page: Page) =>
+      page
+        .getByRole("button", { name: "Confirm order" })
+        .click({ timeout: 3000 })
+        .catch(() => undefined);
+    await Promise.all([confirm(esi), confirm(kofi)]);
 
     const outcome = async (page: Page) => {
       await expect(page.getByText(/Order confirmed|just sold out/).first()).toBeVisible();

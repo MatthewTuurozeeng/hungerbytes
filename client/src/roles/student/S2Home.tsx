@@ -1,5 +1,5 @@
 import { formatGhs, formatPin, isAvailable, type MenuToday } from "@hungerbytes/core";
-import { useLocation, useNavigate } from "react-router";
+import { useNavigate } from "react-router";
 import { useMenuToday } from "../../lib/menu";
 import { useSession } from "../../lib/session";
 import { Button } from "../../ui";
@@ -18,8 +18,7 @@ export function waitLine({ waitSec, queueTriggerMinutes }: MenuToday["counter"])
 export function S2Home() {
   const { user, logout } = useSession();
   const navigate = useNavigate();
-  const notice = (useLocation().state as { notice?: string } | null)?.notice;
-  const { balance, order } = useStudent();
+  const { balance, order, notice } = useStudent();
   const { menu, error, reload } = useMenuToday();
 
   // Same data as S3; sold-out dishes are left off (fix 8).

@@ -23,7 +23,14 @@ interface Student {
   /** undefined while loading; null when there is no open order today. */
   order: CurrentOrder | null | undefined;
   setOrder(order: CurrentOrder | null): void;
+  /** What just happened to the order, shown on S2: "Order cancelled. Nothing was charged." */
+  notice: string | null;
+  /** The order was cancelled (here or in another tab): no open order, and say so. */
+  orderCancelled(): void;
 }
+
+export const CANCELLED_NOTICE = "Order cancelled. Nothing was charged.";
+export const PAID_NOTICE = "Paid ✓ Collect your food with your coupon.";
 
 const Ctx = createContext<Student | null>(null);
 
@@ -46,7 +53,18 @@ export function StudentProvider({ children }: { children: ReactNode }) {
   const userId = useSession().user!.id;
   const [cart, setCart] = useState<string[]>(() => readCart(userId));
   const [balance, setBalance] = useState<number | null>(null);
-  const [order, setOrder] = useState<CurrentOrder | null | undefined>(undefined);
+  const [order, setOrderState] = useState<CurrentOrder | null | undefined>(undefined);
+  const [notice, setNotice] = useState<string | null>(null);
+
+  // A new order replaces any old notice.
+  const setOrder = useCallback((o: CurrentOrder | null) => {
+    if (o) setNotice(null);
+    setOrderState(o);
+  }, []);
+  const orderCancelled = useCallback(() => {
+    setNotice(CANCELLED_NOTICE);
+    setOrderState(null);
+  }, []);
 
   useEffect(() => {
     sessionStorage.setItem(cartKey(userId), JSON.stringify(cart));
@@ -57,21 +75,24 @@ export function StudentProvider({ children }: { children: ReactNode }) {
       .then((r) => setBalance(r.balancePesewas))
       .catch(() => setBalance(null));
     api<{ order: CurrentOrder }>("/orders/current")
-      .then((r) => setOrder(r.order))
+      .then((r) => setOrderState(r.order))
       .catch((e: unknown) => {
-        if (e instanceof ApiError && e.status === 404) setOrder(null);
+        if (e instanceof ApiError && e.status === 404) setOrderState(null);
       });
   }, []);
 
   // Live position and status of the student's own order.
   useLive((m) => {
     if (m.t !== "order") return;
-    // Cancelled (e.g. in another tab), expired or paid: no open order any more.
+    // Cancelled (here or in another tab), expired or paid: no open order any more.
+    // The cancel reply and this message can come in either order; both say the same.
+    if (m.status === "CANCELLED") return orderCancelled();
+    if (m.status === "PAID") setNotice(PAID_NOTICE);
     if (!isOpen(m.status)) {
-      setOrder(null);
+      setOrderState(null);
       return;
     }
-    setOrder((o) =>
+    setOrderState((o) =>
       o ? { ...o, status: m.status, ahead: m.ahead, waitSec: m.waitSec, deadline: m.deadline } : o,
     );
   });
@@ -84,8 +105,8 @@ export function StudentProvider({ children }: { children: ReactNode }) {
   const clearCart = useCallback(() => setCart([]), []);
 
   const value = useMemo(
-    () => ({ cart, toggle, remove, clearCart, balance, order, setOrder }),
-    [cart, toggle, remove, clearCart, balance, order],
+    () => ({ cart, toggle, remove, clearCart, balance, order, setOrder, notice, orderCancelled }),
+    [cart, toggle, remove, clearCart, balance, order, setOrder, notice, orderCancelled],
   );
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

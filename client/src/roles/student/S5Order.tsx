@@ -13,7 +13,7 @@ import { useStudent } from "./StudentContext";
  */
 export function S5Order() {
   const navigate = useNavigate();
-  const { order, setOrder } = useStudent();
+  const { order, orderCancelled } = useStudent();
   const now = useNow();
   const [cancelling, setCancelling] = useState(false);
 
@@ -98,13 +98,7 @@ export function S5Order() {
         <S5bCancelSheet
           pin={order.pin}
           onKeep={() => setCancelling(false)}
-          onCancelled={() => {
-            navigate("/", {
-              replace: true,
-              state: { notice: "Order cancelled. Nothing was charged." },
-            });
-            setOrder(null);
-          }}
+          onCancelled={orderCancelled}
         />
       )}
     </main>
