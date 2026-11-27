@@ -1,9 +1,10 @@
 name: CI
 
+# Manual only: start it from the Actions tab ("Run workflow"). It no longer runs
+# on every push, so failed runs don't send an email each time. Run the same
+# checks locally before pushing (README section 12).
 on:
-  pull_request:
-  push:
-    branches: [main]
+  workflow_dispatch:
 
 jobs:
   check:

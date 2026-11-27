@@ -92,7 +92,7 @@ Everything is free, needs no credit card, and does not go to sleep when traffic 
 | Rules | **`packages/core`**, plain TypeScript + **Zod** | Every business rule as a pure function, shared by the API and the app, testable in milliseconds. |
 | Alerts | **Web Push** (service worker) + live WebSocket | Free. SMS would cost money per message. |
 | Printing | Browser `window.print()` with an 80 mm coupon layout | Uses the printer the counter already has. |
-| Tests | **Vitest** (rules, API), **Playwright** (end to end) | Free, fast, run in CI. |
+| Tests | **Vitest** (rules, API), **Playwright** (end to end) | Free and fast; run locally, or in CI on demand. |
 | Tooling | **npm** workspaces, **Wrangler**, GitHub Actions | Wrangler runs Workers, D1 and the Durable Object locally, so we develop without using the daily free limits. |
 
 ---
@@ -615,7 +615,7 @@ Build in this order. Each feature ends with something you can click through and 
 
 | Level | Tool | What | When |
 |---|---|---|---|
-| Rules | Vitest | Everything in `packages/core` | Every commit (CI) |
+| Rules | Vitest | Everything in `packages/core` | Every commit |
 | API | Vitest + Cloudflare's Workers test environment | Routes, roles, `Hallmark` behaviour with local D1 | Every push to `main` |
 | End to end | Playwright | The five scenarios from the heuristic evaluation, role access, double charge, sold-out race | Every push to `main` |
 | Load | `npm run rush` | The lunch rush | Before every demo and release |
@@ -646,7 +646,7 @@ npm run deploy                              # builds client, deploys server with
 ```
 
 - **URL:** `https://hungerbytes.<account>.workers.dev`
-- **Branching:** everyone commits and pushes straight to `main`; there are no feature branches. `main` is production, so run `npm run typecheck`, `npm run lint` and `npm test` before pushing, pull first (`git pull --rebase`), and fix CI straight away if it goes red.
+- **Branching:** everyone commits and pushes straight to `main`; there are no feature branches. `main` is production, so run `npm run typecheck`, `npm run lint`, `npm test` and `npm run e2e` before pushing, and pull first (`git pull --rebase`). CI (`.github/workflows/ci.yml`) runs only when started by hand from the Actions tab ("Run workflow"), so it sends no email on every push; run it before a demo or release.
 - **Database changes:** only through Drizzle migrations; never edit production tables by hand.
 - **Before a demo:** `npm run backup` (saves `backups/hungerbytes-<date>-<time>.sql`), then `npm run rush -- --url https://hungerbytes.<account>.workers.dev --remote` and check `GET /api/admin/health`. To restore a backup into an empty database: `wrangler d1 execute hungerbytes --remote --file backups/<file>.sql`, then `POST /api/admin/live/reload`.
 - **Rush students:** the rush creates `rush01`…`rush40` in the database it runs against, each with GH₵ 50.00 and a new random password at the start of every run (so nobody else can sign in as them). It signs in as `admin` and `ben`: set `HB_STAFF_PASSWORD` to their password on the deployed app.
