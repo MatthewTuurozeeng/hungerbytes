@@ -174,6 +174,21 @@ export type CancelResult = { ok: true } | { ok: false; error: NoOrderError };
 export type KitchenActionResult =
   { ok: true; items: KitchenItem[] } | { ok: false; error: KitchenError | "unknown_item" };
 
+/** A server error as /api/admin/health shows it. */
+export interface ErrorEntry {
+  at: string;
+  method: string;
+  path: string;
+  message: string;
+}
+interface ErrorLog {
+  date: string;
+  count: number;
+  recent: ErrorEntry[];
+}
+const ERRORS_KEY = "errors";
+const MAX_RECENT_ERRORS = 20;
+
 export const HEARTBEAT_PING = "ping";
 export const HEARTBEAT_PONG = "pong";
 
@@ -1152,6 +1167,27 @@ export class Hallmark extends DurableObject<Env> {
       await this.broadcast("all", this.stockMessage());
       return this.adminMenu();
     });
+  }
+
+  // ---- Errors (F15) ---------------------------------------------------------
+
+  /**
+   * A server error, for /api/admin/health: today's count and the last few.
+   * Kept in Durable Object storage, so every Worker's errors land in one place.
+   */
+  async recordError(entry: ErrorEntry): Promise<void> {
+    const today = accraDate();
+    const stored = this.ctx.storage.kv.get<ErrorLog>(ERRORS_KEY);
+    const log: ErrorLog = stored?.date === today ? stored : { date: today, count: 0, recent: [] };
+    log.count++;
+    log.recent = [entry, ...log.recent].slice(0, MAX_RECENT_ERRORS);
+    this.ctx.storage.kv.put(ERRORS_KEY, log);
+  }
+
+  async errorLog(): Promise<ErrorLog> {
+    const today = accraDate();
+    const stored = this.ctx.storage.kv.get<ErrorLog>(ERRORS_KEY);
+    return stored?.date === today ? stored : { date: today, count: 0, recent: [] };
   }
 
   // ---- Virtual queue (F9) ---------------------------------------------------

@@ -1,5 +1,6 @@
 import { Hono } from "hono";
 import type { AppEnv } from "./env";
+import { getHallmark } from "./hallmark/Hallmark";
 import { requireRole } from "./middleware/requireRole";
 import { session } from "./middleware/session";
 import { admin } from "./routes/admin";
@@ -44,6 +45,20 @@ app.route("/push", push);
 app.notFound((c) => c.json({ error: "not_found" }, 404));
 app.onError((err, c) => {
   console.error(err);
+  // Count it for /api/admin/health, without making the answer wait.
+  const recorded = getHallmark(c.env)
+    .recordError({
+      at: new Date().toISOString(),
+      method: c.req.method,
+      path: new URL(c.req.url).pathname,
+      message: err instanceof Error ? err.message.slice(0, 200) : String(err).slice(0, 200),
+    })
+    .catch(() => undefined);
+  try {
+    c.executionCtx.waitUntil(recorded);
+  } catch {
+    // No execution context (tests): it still runs.
+  }
   return c.json({ error: "server_error" }, 500);
 });
 

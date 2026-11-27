@@ -15,7 +15,9 @@
     "db:seed:local": "tsx seed/run.ts --local",
     "db:seed:remote": "tsx seed/run.ts --remote",
     "db:query:local": "wrangler d1 execute hungerbytes --local --command",
-    "vapid": "tsx scripts/vapid.ts"
+    "vapid": "tsx scripts/vapid.ts",
+    "rush": "tsx scripts/rush/main.ts",
+    "backup": "tsx scripts/backup.ts"
   },
   "dependencies": {
     "@hungerbytes/core": "*",

@@ -22,8 +22,10 @@ interface Student {
   toggle(itemId: string): void;
   remove(itemId: string): void;
   clearCart(): void;
-  /** Meal Plan balance in pesewas; null while loading. */
+  /** Meal Plan balance in pesewas; null while loading (or if it couldn't load). */
   balance: number | null;
+  /** The balance couldn't be loaded (no connection or a server problem). */
+  balanceFailed: boolean;
   /** undefined while loading; null when there is no open order today. */
   order: CurrentOrder | null | undefined;
   setOrder(order: CurrentOrder | null): void;
@@ -86,6 +88,7 @@ export function StudentProvider({ children }: { children: ReactNode }) {
   const [order, setOrderState] = useState<CurrentOrder | null | undefined>(undefined);
   const [notice, setNotice] = useState<Notice | null>(null);
   const [offline, setOffline] = useState(false);
+  const [balanceFailed, setBalanceFailed] = useState(false);
   /** The "come now" alert in the open app, until the student closes it. */
   const [comeNow, setComeNow] = useState<{ pin: string; deadline: string } | null>(null);
   const navigate = useNavigate();
@@ -119,17 +122,20 @@ export function StudentProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     api<{ balancePesewas: number }>("/me/balance")
       .then((r) => setBalance(r.balancePesewas))
-      .catch(() => setBalance(null));
+      .catch(() => {
+        setBalance(null);
+        setBalanceFailed(true);
+      });
     api<{ order: CurrentOrder }>("/orders/current")
       .then((r) => setOrderState(r.order))
       .catch((e: unknown) => {
-        if (!(e instanceof ApiError)) {
-          // No connection: show the order kept on this phone, if any.
+        if (!(e instanceof ApiError) || e.status >= 500) {
+          // No connection or a server problem: show the order kept on this phone, if any.
           setOffline(true);
           setOrderState(savedOrder(userId));
           return;
         }
-        if (e.status !== 404) return;
+        if (e.status !== 404) return setOrderState(null);
         const { expiredAt } = (e.body ?? {}) as { expiredAt?: string | null };
         if (expiredAt) setNotice({ text: expiredNotice(expiredAt), tone: "warn" });
         setOrderState(null);
@@ -173,13 +179,26 @@ export function StudentProvider({ children }: { children: ReactNode }) {
       remove,
       clearCart,
       balance,
+      balanceFailed,
       order,
       setOrder,
       notice,
       orderCancelled,
       offline,
     }),
-    [cart, toggle, remove, clearCart, balance, order, setOrder, notice, orderCancelled, offline],
+    [
+      cart,
+      toggle,
+      remove,
+      clearCart,
+      balance,
+      balanceFailed,
+      order,
+      setOrder,
+      notice,
+      orderCancelled,
+      offline,
+    ],
   );
   return (
     <Ctx.Provider value={value}>

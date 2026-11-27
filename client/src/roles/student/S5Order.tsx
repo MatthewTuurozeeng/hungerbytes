@@ -44,7 +44,7 @@ export function S5Order() {
       {offline && (
         <p role="status" className="rounded-card bg-warn-tint p-3 text-body text-warn">
           <strong>No connection.</strong> This is your order as saved on this phone. The PIN still
-          works at the counter; your place in the queue updates when you're back online.
+          works at the counter; your place in the queue updates once HungerBytes can be reached.
         </p>
       )}
 

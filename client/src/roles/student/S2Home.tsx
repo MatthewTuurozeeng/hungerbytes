@@ -20,7 +20,7 @@ export function waitLine({ waitSec, queueTriggerMinutes, open }: MenuToday["coun
 export function S2Home() {
   const { user, logout } = useSession();
   const navigate = useNavigate();
-  const { balance, order, notice } = useStudent();
+  const { balance, balanceFailed, order, notice } = useStudent();
   const { menu, error, reload } = useMenuToday();
 
   // Same data as S3; sold-out dishes are left off (fix 8). The main dishes by name;
@@ -52,9 +52,13 @@ export function S2Home() {
 
       <section className="card" aria-label="Meal Plan balance">
         <p className="text-caption text-muted">Meal Plan balance</p>
-        <p className="font-display text-number font-bold">
-          {balance === null ? "…" : formatGhs(balance)}
-        </p>
+        {balanceFailed ? (
+          <p className="text-body">Couldn't load your balance. Check the connection.</p>
+        ) : (
+          <p className="font-display text-number font-bold">
+            {balance === null ? "…" : formatGhs(balance)}
+          </p>
+        )}
       </section>
 
       <section className="card" aria-label="Counter">

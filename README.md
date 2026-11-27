@@ -276,6 +276,7 @@ All routes are under `/api`. Requests and responses are validated with the Zod s
 | `GET /admin/settings` · `PUT /admin/settings` | admin | Queue and expiry settings |
 | `GET/POST/PATCH /admin/menu` | admin | Manage menu |
 | `GET /admin/timing-log.csv?date=` | admin | Export |
+| `GET /admin/health` | admin | Today's orders, money and seconds at the counter; open orders, sold-out dishes, connections; server errors today (with the last 20); free-tier usage estimates; `ok: false` with `problems` when part of it can't be read |
 | `GET /admin/live` · `POST /admin/live/notice` · `POST /admin/live/reload` | admin | Who is connected and Hallmark's view of today; send a notice to every screen (live check); make Hallmark re-read today from D1 after a manual fix or restore |
 | `GET /push/key` · `POST /push/subscribe` · `DELETE /push/subscribe` | student | The VAPID public key; save or remove this browser's push subscription (push services only: FCM, Apple, Mozilla, Windows) |
 | `GET /live` (WebSocket upgrade) | any signed-in | Live updates, filtered by role |
@@ -357,7 +358,10 @@ npm run dev
 | `npm run dev:server` | Run only the backend (Wrangler, port 8787) |
 | `npm test` | Vitest for `core` and `api` |
 | `npm run e2e` | Playwright end-to-end tests |
-| `npm run rush` | Run the lunch-rush simulator against local |
+| `npm run rush` | Run the lunch-rush simulator against local (`npm run dev` running); about 16 minutes |
+| `npm run rush -- --fast` | The same rush 10× faster (about 2 minutes), for a quick check |
+| `npm run rush -- --url https://… --remote` | The rush against a deployed app |
+| `npm run backup` | Export the deployed database to `backups/` (`-- --local` for the local one) |
 | `npm run db:generate -w server` | Generate a migration from the Drizzle schema |
 | `npm run db:migrate:local -w server` / `db:migrate:remote` | Apply migrations |
 | `npm run db:seed:local -w server` / `db:seed:remote` | Load demo data (safe to rerun; only adds what is missing) |
@@ -643,7 +647,8 @@ npm run deploy                              # builds client, deploys server with
 - **URL:** `https://hungerbytes.<account>.workers.dev`
 - **Branching:** everyone commits and pushes straight to `main`; there are no feature branches. `main` is production, so run `npm run typecheck`, `npm run lint` and `npm test` before pushing, pull first (`git pull --rebase`), and fix CI straight away if it goes red.
 - **Database changes:** only through Drizzle migrations; never edit production tables by hand.
-- **Before a demo:** `wrangler d1 export hungerbytes --remote --output backups/<date>.sql`.
+- **Before a demo:** `npm run backup` (saves `backups/hungerbytes-<date>-<time>.sql`), then `npm run rush -- --url https://hungerbytes.<account>.workers.dev --remote` and check `GET /api/admin/health`. To restore a backup into an empty database: `wrangler d1 execute hungerbytes --remote --file backups/<file>.sql`, then `POST /api/admin/live/reload`.
+- **Rush students:** the rush creates `rush01`…`rush40` (password `rush-demo-1234`) in the database it runs against, each with GH₵ 50.00 at the start of every run. It signs in as `admin` and `ben` with `demo1234`; set `HB_STAFF_PASSWORD` if production staff use another password.
 - **Push keys:** keep the same VAPID pair for good; new keys stop every saved alert subscription. Without them the app still works and shows the in-app "come now" alert, but sends no push. `GET /api/admin/live` lists recent pushes and each push service's answer.
 
 **Counter desktop set-up for the demo:** create a Chrome shortcut that opens `/counter` in kiosk mode with silent printing (`--kiosk --kiosk-printing`, Windows). Print one coupon by hand first so Chrome remembers the paper size. On a Mac, use the normal print dialog; it costs one extra key press.

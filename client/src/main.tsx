@@ -9,14 +9,17 @@ import { LiveProvider } from "./lib/live";
 import { registerServiceWorker } from "./lib/serviceWorker";
 import { SessionProvider } from "./lib/session";
 import { AppRouter } from "./router";
+import { ErrorBoundary } from "./ui/ErrorBoundary";
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
-    <SessionProvider>
-      <LiveProvider>
-        <AppRouter />
-      </LiveProvider>
-    </SessionProvider>
+    <ErrorBoundary>
+      <SessionProvider>
+        <LiveProvider>
+          <AppRouter />
+        </LiveProvider>
+      </SessionProvider>
+    </ErrorBoundary>
   </StrictMode>,
 );
 

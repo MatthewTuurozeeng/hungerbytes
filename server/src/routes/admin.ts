@@ -8,7 +8,8 @@ import {
 } from "@hungerbytes/core";
 import { eq, inArray } from "drizzle-orm";
 import { Hono } from "hono";
-import { getDb, schema } from "../db";
+import { todayCounts, usageEstimate } from "../admin/health";
+import { accraDate, getDb, schema } from "../db";
 import type { AppEnv } from "../env";
 import { getHallmark } from "../hallmark/Hallmark";
 import { addDishFromForm } from "./dishForm";
@@ -78,6 +79,48 @@ export const admin = new Hono<AppEnv>()
       "content-type": "text/csv; charset=utf-8",
       "content-disposition": `attachment; filename="hungerbytes-timing-${date}.csv"`,
       "cache-control": "no-store",
+    });
+  })
+
+  // ---- Health (F15) ---------------------------------------------------------
+  /** Today's counts, errors, who is connected, and free-tier usage estimates. */
+  .get("/health", async (c) => {
+    const hallmark = getHallmark(c.env);
+    const date = accraDate();
+    // Each part on its own: when something is broken, the rest still shows, with what failed.
+    const problems: string[] = [];
+    const part = async <T>(name: string, read: () => Promise<T>): Promise<T | null> => {
+      try {
+        return await read();
+      } catch (e) {
+        // Drizzle wraps the database's own message ("no such table…") as the cause.
+        const cause = e instanceof Error && e.cause instanceof Error ? e.cause : e;
+        problems.push(
+          `${name}: ${cause instanceof Error ? cause.message : String(cause)}`.slice(0, 240),
+        );
+        return null;
+      }
+    };
+    const counts = await part("today", () => todayCounts(getDb(c.env.DB), date));
+    const dbBytes = await part("database size", async () => {
+      const probe = await c.env.DB.prepare("SELECT 1").run();
+      return (probe.meta as { size_after?: number }).size_after ?? null;
+    });
+    const snapshot = await part("hallmark", () => hallmark.snapshot());
+    return c.json({
+      date,
+      ok: problems.length === 0,
+      problems,
+      today: counts,
+      open: snapshot && {
+        waiting: snapshot.openOrders.filter((o) => o.status === "WAITING").length,
+        called: snapshot.openOrders.filter((o) => o.status === "CALLED").length,
+      },
+      soldOut: snapshot?.stock.filter((s) => s.soldOut || s.left === 0).map((s) => s.id) ?? null,
+      connections: await part("connections", () => hallmark.connections()),
+      errors: await part("errors", () => hallmark.errorLog()),
+      expiryAlarm: await part("expiry alarm", () => hallmark.expiryAlarm()),
+      usage: counts && usageEstimate(counts.orders, dbBytes),
     });
   })
 
