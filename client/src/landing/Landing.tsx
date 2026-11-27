@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Link } from "react-router";
 import { FoodArt } from "../ui/food/FoodArt";
 import { BrandName } from "../ui/BrandName";
@@ -120,41 +120,193 @@ function PrimaryCta({ children, to = "/login" }: { children: ReactNode; to?: str
  * ------------------------------------------------------------------------- */
 
 const NAV = [
-  ["#how-it-works", "How it works"],
-  ["#students", "Students"],
-  ["#staff", "Staff"],
-  ["#faq", "FAQ"],
+  ["how-it-works", "How it works"],
+  ["students", "Students"],
+  ["staff", "Staff"],
+  ["faq", "FAQ"],
 ] as const;
+type SectionId = (typeof NAV)[number][0];
+
+/**
+ * How far down the page the visitor is, and which section is in view. The
+ * progress bar is moved directly (no re-render on every scroll event), and
+ * work waits for the next frame, so scrolling stays smooth.
+ */
+function useScrollSpy() {
+  const bar = useRef<HTMLDivElement>(null);
+  const [scrolled, setScrolled] = useState(false);
+  const [active, setActive] = useState<SectionId | null>(null);
+
+  useEffect(() => {
+    let frame = 0;
+    const update = () => {
+      frame = 0;
+      const max = document.documentElement.scrollHeight - window.innerHeight;
+      const progress = max > 0 ? Math.min(1, window.scrollY / max) : 0;
+      if (bar.current) bar.current.style.transform = `scaleX(${progress})`;
+      setScrolled(window.scrollY > 8);
+    };
+    const onScroll = () => {
+      if (!frame) frame = requestAnimationFrame(update);
+    };
+    update();
+    window.addEventListener("scroll", onScroll, { passive: true });
+    window.addEventListener("resize", onScroll, { passive: true });
+    return () => {
+      window.removeEventListener("scroll", onScroll);
+      window.removeEventListener("resize", onScroll);
+      cancelAnimationFrame(frame);
+    };
+  }, []);
+
+  useEffect(() => {
+    // A section is "in view" while it crosses the middle of the screen.
+    const seen = new Map<string, boolean>();
+    const observer = new IntersectionObserver(
+      (entries) => {
+        for (const e of entries) seen.set(e.target.id, e.isIntersecting);
+        setActive(NAV.find(([id]) => seen.get(id))?.[0] ?? null);
+      },
+      { rootMargin: "-45% 0px -50% 0px" },
+    );
+    for (const [id] of NAV) {
+      const el = document.getElementById(id);
+      if (el) observer.observe(el);
+    }
+    return () => observer.disconnect();
+  }, []);
+
+  return { bar, scrolled, active };
+}
+
+const navLink =
+  "relative inline-flex h-10 items-center rounded-button px-1 text-body font-semibold transition-colors " +
+  "focus-visible:outline-2 focus-visible:outline-info";
 
 function SiteHeader() {
+  const { bar, scrolled, active } = useScrollSpy();
+  const [open, setOpen] = useState(false);
+
+  // The phone menu closes with Escape, and when the screen grows past it.
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false);
+    const wide = window.matchMedia("(min-width: 768px)");
+    const onWide = () => wide.matches && setOpen(false);
+    window.addEventListener("keydown", onKey);
+    wide.addEventListener("change", onWide);
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      wide.removeEventListener("change", onWide);
+    };
+  }, [open]);
+
   return (
-    <header className="sticky top-0 z-40 border-b border-line/80 bg-app/85 backdrop-blur-md">
-      <Container className="flex h-16 items-center justify-between gap-6">
-        <Link to="/" className="rounded-button focus-visible:outline-2 focus-visible:outline-info">
-          <Wordmark className="text-bar" />
+    <header
+      className={`sticky top-0 z-40 border-b bg-app/85 backdrop-blur-md transition-[box-shadow,border-color] duration-200 ${
+        scrolled || open
+          ? "border-line shadow-[0_8px_24px_-16px_rgba(30,43,38,0.35)]"
+          : "border-transparent"
+      }`}
+    >
+      <Container className="grid h-16 grid-cols-[1fr_auto] items-center gap-4 md:grid-cols-[1fr_auto_1fr]">
+        <Link
+          to="/"
+          className="flex h-10 items-center justify-self-start rounded-button focus-visible:outline-2 focus-visible:outline-info"
+          onClick={() => setOpen(false)}
+        >
+          <Wordmark className="text-bar leading-none" />
         </Link>
+
         <nav aria-label="Main" className="hidden md:block">
           <ul className="flex items-center gap-8">
-            {NAV.map(([href, label]) => (
-              <li key={href}>
+            {NAV.map(([id, label]) => (
+              <li key={id}>
                 <a
-                  href={href}
-                  className="text-body font-semibold text-ink/75 transition hover:text-ink focus-visible:rounded focus-visible:outline-2 focus-visible:outline-info"
+                  href={`#${id}`}
+                  aria-current={active === id ? "location" : undefined}
+                  className={`${navLink} ${active === id ? "text-ink" : "text-ink/70 hover:text-ink"}`}
                 >
                   {label}
+                  <span
+                    aria-hidden
+                    className={`absolute inset-x-1 bottom-1 h-0.5 origin-left rounded-full bg-good transition-transform duration-200 ${
+                      active === id ? "scale-x-100" : "scale-x-0"
+                    }`}
+                  />
                 </a>
               </li>
             ))}
           </ul>
         </nav>
-        <Link
-          to="/login"
-          className={`${ctaBase} min-h-10 bg-ink px-5 text-on-dark hover:bg-ink/90`}
-        >
-          Log in
-        </Link>
+
+        <div className="flex items-center justify-self-end gap-2">
+          <Link
+            to="/login"
+            className="inline-flex h-10 items-center justify-center rounded-button bg-ink px-5 text-body font-bold text-on-dark transition-colors hover:bg-ink/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-info"
+          >
+            Log in
+          </Link>
+          <button
+            type="button"
+            className="inline-flex size-11 items-center justify-center rounded-button border-[1.5px] border-line-strong bg-surface md:hidden focus-visible:outline-2 focus-visible:outline-info"
+            aria-expanded={open}
+            aria-controls="site-menu"
+            aria-label={open ? "Close menu" : "Open menu"}
+            onClick={() => setOpen((o) => !o)}
+          >
+            <MenuIcon open={open} />
+          </button>
+        </div>
       </Container>
+
+      {open && (
+        <nav id="site-menu" aria-label="Main" className="border-t border-line md:hidden">
+          <Container>
+            <ul className="flex flex-col py-2">
+              {NAV.map(([id, label]) => (
+                <li key={id}>
+                  <a
+                    href={`#${id}`}
+                    aria-current={active === id ? "location" : undefined}
+                    onClick={() => setOpen(false)}
+                    className={`flex min-h-12 items-center justify-between rounded-button px-2 text-body font-semibold focus-visible:outline-2 focus-visible:outline-info ${
+                      active === id ? "text-good" : "text-ink"
+                    }`}
+                  >
+                    {label}
+                    {active === id && <span className="text-caption">You're here</span>}
+                  </a>
+                </li>
+              ))}
+            </ul>
+          </Container>
+        </nav>
+      )}
+
+      {/* How far down the page: grows as you scroll. */}
+      <div
+        ref={bar}
+        aria-hidden
+        className="absolute inset-x-0 -bottom-px h-0.5 origin-left scale-x-0 bg-good"
+      />
     </header>
+  );
+}
+
+function MenuIcon({ open }: { open: boolean }) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      className="size-5"
+      aria-hidden
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+    >
+      {open ? <path d="M6 6l12 12M18 6L6 18" /> : <path d="M4 7h16M4 12h16M4 17h16" />}
+    </svg>
   );
 }
 
@@ -317,7 +469,7 @@ function HowItWorks() {
     <section
       id="how-it-works"
       aria-labelledby="how-title"
-      className="scroll-mt-20 border-y border-line bg-surface py-20 md:py-28"
+      className="scroll-mt-24 border-y border-line bg-surface py-20 md:py-28"
     >
       <Container className="flex flex-col gap-12">
         <SectionTitle
@@ -392,7 +544,7 @@ const STUDENT_FEATURES = [
 
 function ForStudents() {
   return (
-    <section id="students" aria-labelledby="students-title" className="scroll-mt-20 py-20 md:py-28">
+    <section id="students" aria-labelledby="students-title" className="scroll-mt-24 py-20 md:py-28">
       <Container className="flex flex-col gap-12">
         <SectionTitle
           id="students-title"
@@ -430,7 +582,7 @@ function ForStaff() {
     <section
       id="staff"
       aria-labelledby="staff-title"
-      className="scroll-mt-20 bg-ink py-20 text-on-dark md:py-28"
+      className="scroll-mt-24 bg-ink py-20 text-on-dark md:py-28"
     >
       <Container className="flex flex-col gap-12">
         <SectionTitle
@@ -607,7 +759,7 @@ function Faq() {
     <section
       id="faq"
       aria-labelledby="faq-title"
-      className="scroll-mt-20 border-t border-line bg-surface py-20 md:py-28"
+      className="scroll-mt-24 border-t border-line bg-surface py-20 md:py-28"
     >
       <Container className="grid gap-12 lg:grid-cols-[0.8fr_1.2fr] lg:gap-20">
         <SectionTitle

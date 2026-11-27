@@ -150,6 +150,31 @@ body {
   }
 }
 
+/*
+ * Landing page: each section eases in as it scrolls into view. Driven by the
+ * scroll itself (no JavaScript, off the main thread), and only when motion is
+ * welcome; otherwise sections just show.
+ */
+@media (prefers-reduced-motion: no-preference) {
+  /* Where scroll timelines aren't supported this is a 0 s animation: the
+     section simply shows, at its final state. */
+  .landing main > section:not(:first-child) > div {
+    animation: landing-reveal linear both;
+    animation-timeline: view();
+    animation-range: entry 0% entry 30%;
+  }
+}
+@keyframes landing-reveal {
+  from {
+    opacity: 0;
+    transform: translateY(28px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
 /* Landing page: smooth jumps to sections, and the floating "come now" alert. */
 @media (prefers-reduced-motion: no-preference) {
   html:has(.landing) {

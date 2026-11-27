@@ -11,9 +11,13 @@ import { addQueueFillers, apiAs, reloadHallmark, resetToday, signedInPage, sql }
 async function audit(page: Page, screen: string) {
   // Measure what people see once the screen settles, not a button mid-fade.
   await page.waitForFunction(() =>
-    document
-      .getAnimations()
-      .every((a) => a.playState !== "running" || a.effect?.getTiming().iterations === Infinity),
+    document.getAnimations().every(
+      (a) =>
+        a.playState !== "running" ||
+        a.effect?.getTiming().iterations === Infinity ||
+        // Scroll-driven (the landing's sections easing in) follow the scroll, not time.
+        !(a.timeline instanceof DocumentTimeline),
+    ),
   );
   const { violations } = await new AxeBuilder({ page })
     // The HungerBytes wordmark is a logotype: exempt from text contrast (WCAG 1.4.3).
