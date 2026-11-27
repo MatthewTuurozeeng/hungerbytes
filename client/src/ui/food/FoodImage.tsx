@@ -44,4 +44,5 @@ export const CATEGORY_LABEL: Record<MenuCategory, string> = {
   main: "Food",
   side: "Sides & extras",
   drink: "Drinks",
+  takeout: "Takeout",
 };

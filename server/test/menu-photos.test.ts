@@ -11,12 +11,21 @@ const menu = async (username = "ama") =>
     await call("/menu/today", { headers: { cookie: await cookieFor(username) } })
   ).json()) as MenuToday;
 
-const addDish = async (body: unknown, username = "akos") =>
-  call("/kitchen/menu", {
+/** The K1 form: the dish's details and a photo (multipart), as the browser sends it. */
+const addDish = async (
+  body: Record<string, string | number>,
+  username = "akos",
+  photo: Blob | null = new Blob([jpeg(9)], { type: "image/jpeg" }),
+) => {
+  const form = new FormData();
+  for (const [k, v] of Object.entries(body)) form.set(k, String(v));
+  if (photo) form.set("photo", photo, "dish.jpg");
+  return call("/kitchen/menu", {
     method: "POST",
-    headers: { "content-type": "application/json", cookie: await cookieFor(username) },
-    body: JSON.stringify(body),
+    headers: { cookie: await cookieFor(username) },
+    body: form,
   });
+};
 
 const upload = async (itemId: string, bytes: Uint8Array, type = "image/jpeg", username = "akos") =>
   call(`/kitchen/menu/${itemId}/photo`, {
@@ -33,7 +42,7 @@ const jpeg = (fill: number, size = 64) => {
 };
 
 describe("the kitchen adds a dish", () => {
-  it("goes on sale today, and every screen is told to load the menu again", async () => {
+  it("goes on sale today with its photo, and every screen is told to load the menu again", async () => {
     const phone = await connect("ama");
     const res = await addDish({
       name: "Waakye",
@@ -60,8 +69,12 @@ describe("the kitchen adds a dish", () => {
       pricePesewas: 1800,
       left: 25,
       soldOut: false,
-      imageUrl: null,
+      imageUrl: "/api/images/menu/waakye?v=1",
     });
+    // Students see it with the kitchen's photo from the start.
+    const img = await call("/images/menu/waakye?v=1");
+    expect(img.status).toBe(200);
+    expect(new Uint8Array(await img.arrayBuffer())).toEqual(jpeg(9));
     // Last of the Food section, before the sides.
     const ids = today.items.map((i) => i.id);
     expect(ids.indexOf("waakye")).toBe(ids.indexOf("spaghetti") + 1);
@@ -99,6 +112,19 @@ describe("the kitchen adds a dish", () => {
     const body = { name: "Tea", category: "drink", pricePesewas: 300, startingPortions: 10 };
     expect((await addDish(body, "ama")).status).toBe(403);
     expect((await addDish(body, "ben")).status).toBe(403);
+  });
+
+  it("needs a photo of the food, and a real one", async () => {
+    const body = { name: "Tea", category: "drink", pricePesewas: 300, startingPortions: 10 };
+    const none = await addDish(body, "akos", null);
+    expect(none.status).toBe(400);
+    expect(await none.json()).toEqual({ error: "photo_required" });
+    const fake = new Blob(["<html>"], { type: "image/jpeg" });
+    expect((await addDish(body, "akos", fake)).status).toBe(415);
+    const big = new Blob([jpeg(1, MAX_PHOTO_BYTES + 1)], { type: "image/jpeg" });
+    expect((await addDish(body, "akos", big)).status).toBe(413);
+    // Nothing was added.
+    expect((await menu()).items.some((i) => i.name === "Tea")).toBe(false);
   });
 });
 

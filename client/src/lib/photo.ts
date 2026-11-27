@@ -39,6 +39,28 @@ export async function shrinkPhoto(file: File): Promise<Blob> {
   throw new Error("photo_too_big");
 }
 
+/**
+ * Add a dish with its photo, in one request: the dish only reaches students'
+ * menus together with its picture. Throws the server's error code on failure.
+ */
+export async function addDishWithPhoto<T>(
+  dish: Record<string, string | number>,
+  file: File,
+): Promise<T> {
+  const form = new FormData();
+  for (const [k, v] of Object.entries(dish)) form.set(k, String(v));
+  form.set("photo", await shrinkPhoto(file), "dish.jpg");
+  // No content-type header: the browser sets the multipart boundary itself.
+  const res = await fetch("/api/kitchen/menu", {
+    method: "POST",
+    credentials: "same-origin",
+    body: form,
+  });
+  const body = (await res.json().catch(() => ({}))) as { error?: string };
+  if (!res.ok) throw new Error(body.error ?? `add_failed_${res.status}`);
+  return body as T;
+}
+
 /** Send a dish photo. Returns the kitchen's updated list. */
 export async function uploadPhoto<T>(itemId: string, file: File): Promise<T> {
   const body = await shrinkPhoto(file);

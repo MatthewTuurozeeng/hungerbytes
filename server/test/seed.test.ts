@@ -34,8 +34,8 @@ describe("seed", () => {
     expect(formatGhs(ama!.balance)).toBe("GH₵ 30.00");
 
     expect(await db.$count(schema.users)).toBe(6);
-    expect(await db.$count(schema.menuItems)).toBe(18);
-    expect(await db.$count(schema.dailyStock, eq(schema.dailyStock.date, TODAY))).toBe(18);
+    expect(await db.$count(schema.menuItems)).toBe(20);
+    expect(await db.$count(schema.dailyStock, eq(schema.dailyStock.date, TODAY))).toBe(20);
     expect(await db.$count(schema.settings)).toBe(5);
   });
 

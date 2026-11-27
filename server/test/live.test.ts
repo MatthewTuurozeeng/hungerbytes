@@ -21,7 +21,7 @@ describe("GET /api/live", () => {
     const m = await ama.next((m) => m.t === "stock");
     expect(m).toMatchObject({ t: "stock" });
     if (m.t === "stock") {
-      expect(m.items).toHaveLength(18);
+      expect(m.items).toHaveLength(20);
       expect(m.items[0]).toEqual({ id: "jollof", left: 30, soldOut: false });
     }
     ama.ws.close();

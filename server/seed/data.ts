@@ -1,4 +1,4 @@
-import { DEFAULT_SETTINGS, type Role } from "@hungerbytes/core";
+import { DEFAULT_SETTINGS, type MenuCategory, type Role } from "@hungerbytes/core";
 
 /** Demo data (README section 9). Every demo account's password is "demo1234". */
 export const DEMO_PASSWORD = "demo1234";
@@ -43,7 +43,7 @@ export const DEMO_USERS: {
 
 /**
  * Today's Hallmark menu. Prices in pesewas. Drinks start with more stock.
- * `sort` keeps each section in this order: Food, then Sides & extras, then Drinks.
+ * `sort` keeps each section in this order: Food, Sides & extras, Drinks, then Takeout.
  */
 const FOOD: [id: string, name: string, price: number, description: string][] = [
   ["jollof", "Jollof rice", 1500, "Smoky party-style jollof"],
@@ -70,9 +70,15 @@ const DRINKS: typeof FOOD = [
   ["coke", "Coca-Cola", 800, "Chilled, 350 ml"],
 ];
 
+/** Takeout: for students taking their food away. */
+const TAKEOUT: typeof FOOD = [
+  ["paper_bag", "Paper bag", 200, "To carry your food away"],
+  ["plate", "Plate", 200, "Disposable takeaway plate"],
+];
+
 const section = (
   items: typeof FOOD,
-  category: "main" | "side" | "drink",
+  category: MenuCategory,
   firstSort: number,
   startingPortions: number,
 ) =>
@@ -90,6 +96,7 @@ export const DEMO_MENU = [
   ...section(FOOD, "main", 0, 30),
   ...section(SIDES, "side", 20, 30),
   ...section(DRINKS, "drink", 40, 48),
+  ...section(TAKEOUT, "takeout", 60, 200),
 ];
 
 export const DEMO_SETTINGS = DEFAULT_SETTINGS;

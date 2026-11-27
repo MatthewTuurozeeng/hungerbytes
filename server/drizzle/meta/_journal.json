@@ -29,6 +29,13 @@
       "when": 1795737941054,
       "tag": "0003_menu_photos",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "6",
+      "when": 1795779365211,
+      "tag": "0004_takeout",
+      "breakpoints": true
     }
   ]
 }

@@ -959,10 +959,14 @@ export class Hallmark extends DurableObject<Env> {
   // ---- Kitchen adds dishes and photos ---------------------------------------
 
   /**
-   * Add a dish or drink to the menu (K1). It goes on sale today with the given
-   * portions, and every screen loads the menu again.
+   * Add a dish or drink to the menu (K1), with its photo. It goes on sale today
+   * with the given portions, and every screen loads the menu again: students
+   * see it for the first time already with its picture.
    */
-  async addDish(body: KitchenDishBody): Promise<{ id: string; items: KitchenItem[] }> {
+  async addDish(
+    body: KitchenDishBody,
+    photo: { contentType: string; base64: string },
+  ): Promise<{ id: string; items: KitchenItem[] }> {
     return this.exclusive(async () => {
       await this.ensureToday();
       const id = newDishId(body.name, new Set(this.menu.keys()));
@@ -980,6 +984,13 @@ export class Hallmark extends DurableObject<Env> {
           pricePesewas: body.pricePesewas,
           startingPortions: body.startingPortions,
           sort: sort === 0 ? SECTION_SORT[body.category] : sort,
+          imageVersion: 1,
+        }),
+        this.db.insert(schema.menuImages).values({
+          itemId: id,
+          contentType: photo.contentType,
+          data: photo.base64,
+          updatedAt: new Date().toISOString(),
         }),
         this.db.insert(schema.dailyStock).values({
           date: this.date,
@@ -1215,7 +1226,7 @@ function imageUrl(id: string, version: number): string | null {
 }
 
 /** Where a new section starts in menu order (matches the seed). */
-const SECTION_SORT: Record<MenuCategory, number> = { main: 0, side: 20, drink: 40 };
+const SECTION_SORT: Record<MenuCategory, number> = { main: 0, side: 20, drink: 40, takeout: 60 };
 
 /** "Kelewele & groundnuts" → "kelewele_groundnuts", made unique among `taken`. */
 export function newDishId(name: string, taken: ReadonlySet<string>): string {

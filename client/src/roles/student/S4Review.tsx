@@ -1,4 +1,5 @@
 import {
+  canAfford,
   canAffordItems,
   cartTotal,
   formatGhs,
@@ -22,7 +23,7 @@ import { useStudent } from "./StudentContext";
  */
 export function S4Review() {
   const navigate = useNavigate();
-  const { cart, remove, clearCart, balance, order, setOrder } = useStudent();
+  const { cart, toggle, remove, clearCart, balance, order, setOrder } = useStudent();
   const { menu } = useMenuToday();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -34,6 +35,7 @@ export function S4Review() {
   const soldOut = items.filter((i) => !isAvailable(i));
   const affordable = balance !== null && canAffordItems(balance, items);
   const canConfirm = !!menu && items.length > 0 && soldOut.length === 0 && affordable && !busy;
+  const takeout = menu ? menu.items.filter((i) => i.category === "takeout") : [];
 
   async function confirm() {
     if (!canConfirm) return;
@@ -113,6 +115,47 @@ export function S4Review() {
           <span>{formatGhs(cartTotal(items))}</span>
         </div>
       </section>
+
+      {takeout.length > 0 && (
+        <section className="card flex flex-col gap-2" aria-labelledby="takeout-title">
+          <h2 id="takeout-title" className="text-body font-semibold">
+            Taking it away?
+          </h2>
+          <div className="flex flex-wrap gap-2">
+            {takeout.map((t) => {
+              const added = cart.includes(t.id);
+              const can =
+                added || (isAvailable(t) && balance !== null && canAfford(balance, items, t));
+              return (
+                <button
+                  key={t.id}
+                  type="button"
+                  aria-pressed={added}
+                  disabled={!can}
+                  onClick={() => {
+                    toggle(t.id);
+                    setError(null);
+                  }}
+                  className={`flex min-h-11 items-center gap-2 rounded-button border-[1.5px] px-3 font-bold focus-visible:outline-2 focus-visible:outline-info disabled:opacity-50 ${
+                    added ? "border-good bg-good-tint text-good" : "border-line-strong bg-surface"
+                  }`}
+                >
+                  <FoodImage
+                    id={t.id}
+                    name={t.name}
+                    category={t.category}
+                    imageUrl={t.imageUrl}
+                    className="size-7 rounded-[8px]"
+                  />
+                  {added ? `✓ ${t.name}` : `+ ${t.name}`}
+                  <span className="font-normal">{formatGhs(t.pricePesewas)}</span>
+                </button>
+              );
+            })}
+          </div>
+          <p className="text-caption text-muted">Tap again to take it off.</p>
+        </section>
+      )}
 
       <section className="card flex flex-col gap-2" aria-label="Balance">
         <div className="flex justify-between">

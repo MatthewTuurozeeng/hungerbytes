@@ -36,6 +36,8 @@ describe("Hallmark start of day", () => {
       "malta",
       "cocktail",
       "coke",
+      "paper_bag",
+      "plate",
     ]);
     expect(snap.stock.find((s) => s.id === "chicken")).toEqual({
       id: "chicken",
@@ -45,7 +47,7 @@ describe("Hallmark start of day", () => {
     const rows = await env.DB.prepare("SELECT count(*) AS n FROM daily_stock WHERE date = ?")
       .bind(today)
       .first<{ n: number }>();
-    expect(rows?.n).toBe(17);
+    expect(rows?.n).toBe(19);
     expect(snap.openOrders).toEqual([]);
   });
 

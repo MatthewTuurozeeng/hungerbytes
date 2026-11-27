@@ -71,7 +71,7 @@ export const menuItems = sqliteTable("menu_items", {
   sort: integer("sort").notNull().default(0),
   /** Portions each day starts with (A1 menu management). */
   startingPortions: integer("starting_portions").notNull().default(30),
-  /** Where it appears on the menu: Food, Sides & extras, or Drinks. */
+  /** Where it appears on the menu: Food, Sides & extras, Drinks or Takeout. */
   category: text("category", { enum: MENU_CATEGORIES }).notNull().default("main"),
   /** One short line under the name, e.g. "With grilled tilapia and pepper". */
   description: text("description").notNull().default(""),

@@ -163,6 +163,8 @@ function Bottle({
 /* ---- Dishes ---------------------------------------------------------------- */
 
 const ART: Record<string, () => ReactNode> = {
+  paper_bag: () => <PaperBag />,
+  plate: () => <EmptyPlate />,
   jollof: () => (
     <Plate>
       <Rice fill="#D9541E" grain="#F08A4B" />
@@ -493,8 +495,57 @@ const ART: Record<string, () => ReactNode> = {
   ),
 };
 
+/** A brown kraft paper bag with a folded top, standing upright. */
+function PaperBag() {
+  return (
+    <>
+      <ellipse cx="32" cy="56" rx="18" ry="2.5" fill="#E2D6C2" />
+      <path d="M17 18 L47 18 L49 55 L15 55 Z" fill="#C89B66" />
+      <path d="M17 18 L47 18 L46.6 24 L17.4 24 Z" fill="#B5864F" />
+      <path d="M15 55 L17 18 L20 18 L19 55 Z" fill="#B88A55" />
+      <path
+        d="M26 18 Q32 9 38 18"
+        fill="none"
+        stroke="#8E6538"
+        strokeWidth="2.2"
+        strokeLinecap="round"
+      />
+      <path d="M24 34 L40 34" stroke="#A97B47" strokeWidth="1.2" strokeLinecap="round" />
+      <path d="M24 38 L36 38" stroke="#A97B47" strokeWidth="1.2" strokeLinecap="round" />
+      <circle cx="32" cy="45" r="3.2" fill="#E07A2E" />
+    </>
+  );
+}
+
+/** An empty white disposable plate, seen from above. */
+function EmptyPlate() {
+  return (
+    <>
+      <ellipse cx="32" cy="35" rx="27" ry="25" fill="#E9DBC2" />
+      <circle cx="32" cy="32" r="27" fill="#FFFFFF" stroke="#E6DCCB" strokeWidth="1.2" />
+      <circle cx="32" cy="32" r="19" fill="#FBF8F2" stroke="#EFE6D6" strokeWidth="1" />
+      {[0, 45, 90, 135, 180, 225, 270, 315].map((a) => {
+        const r = (a * Math.PI) / 180;
+        return (
+          <line
+            key={a}
+            x1={32 + Math.cos(r) * 21}
+            y1={32 + Math.sin(r) * 21}
+            x2={32 + Math.cos(r) * 25}
+            y2={32 + Math.sin(r) * 25}
+            stroke="#EFE6D6"
+            strokeWidth="1.2"
+            strokeLinecap="round"
+          />
+        );
+      })}
+    </>
+  );
+}
+
 /** For dishes the kitchen added and hasn't photographed yet. */
 function Fallback({ category, name }: { category: MenuCategory; name: string }) {
+  if (category === "takeout") return <PaperBag />;
   if (category === "drink") {
     return (
       <Bottle

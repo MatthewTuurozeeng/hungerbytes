@@ -16,30 +16,65 @@ export const kitchen = new Hono<AppEnv>()
     if (!result.ok) return c.json({ error: result.error }, STATUS[result.error]);
     return c.json({ items: result.items });
   })
-  /** Add a dish or drink to the menu, on sale from today. */
+  /**
+   * Add a dish or drink to the menu, on sale from today. A form (multipart)
+   * with the dish's details and `photo`: every new dish comes with a picture
+   * of the food, so students never see it without one.
+   */
   .post("/menu", async (c) => {
-    const parsed = KitchenDishBody.safeParse(await c.req.json().catch(() => null));
+    const form = await c.req.parseBody().catch(() => null);
+    if (!form) return c.json({ error: "invalid_request" }, 400);
+    const text = (key: string) => (typeof form[key] === "string" ? form[key] : undefined);
+    const number = (key: string) => (text(key)?.trim() ? Number(text(key)) : undefined);
+    const parsed = KitchenDishBody.safeParse({
+      name: text("name"),
+      description: text("description"),
+      category: text("category"),
+      pricePesewas: number("pricePesewas"),
+      startingPortions: number("startingPortions"),
+    });
     if (!parsed.success) {
       return c.json(
         { error: "invalid_request", issues: parsed.error.issues.map((i) => i.message) },
         400,
       );
     }
-    return c.json(await getHallmark(c.env).addDish(parsed.data), 201);
+    const file = form.photo;
+    if (!(file instanceof File) || file.size === 0) {
+      return c.json({ error: "photo_required" }, 400);
+    }
+    const photo = checkPhoto(file.type, new Uint8Array(await file.arrayBuffer()));
+    if (!photo.ok) return c.json({ error: photo.error }, photo.status);
+    return c.json(await getHallmark(c.env).addDish(parsed.data, photo), 201);
   })
   /** A new photo for a dish: the image itself as the body (JPEG, PNG or WebP). */
   .put("/menu/:itemId/photo", async (c) => {
     const type = (c.req.header("content-type") ?? "").split(";")[0]!.trim();
-    if (!(PHOTO_TYPES as readonly string[]).includes(type)) {
-      return c.json({ error: "not_a_photo" }, 415);
-    }
-    const bytes = new Uint8Array(await c.req.arrayBuffer());
-    if (bytes.length === 0 || !looksLike(type, bytes)) return c.json({ error: "not_a_photo" }, 415);
-    if (bytes.length > MAX_PHOTO_BYTES) return c.json({ error: "photo_too_big" }, 413);
-    const saved = await getHallmark(c.env).setPhoto(c.req.param("itemId"), type, toBase64(bytes));
+    const photo = checkPhoto(type, new Uint8Array(await c.req.arrayBuffer()));
+    if (!photo.ok) return c.json({ error: photo.error }, photo.status);
+    const saved = await getHallmark(c.env).setPhoto(
+      c.req.param("itemId"),
+      photo.contentType,
+      photo.base64,
+    );
     if (!saved) return c.json({ error: "unknown_item" }, 404);
     return c.json({ items: await getHallmark(c.env).kitchenStock() });
   });
+
+/** A photo the menu can show: JPEG, PNG or WebP (checked by its first bytes), and small. */
+function checkPhoto(
+  type: string,
+  bytes: Uint8Array,
+):
+  | { ok: true; contentType: string; base64: string }
+  | { ok: false; error: "not_a_photo" | "photo_too_big"; status: 413 | 415 } {
+  if (!(PHOTO_TYPES as readonly string[]).includes(type) || bytes.length === 0) {
+    return { ok: false, error: "not_a_photo", status: 415 };
+  }
+  if (!looksLike(type, bytes)) return { ok: false, error: "not_a_photo", status: 415 };
+  if (bytes.length > MAX_PHOTO_BYTES) return { ok: false, error: "photo_too_big", status: 413 };
+  return { ok: true, contentType: type, base64: toBase64(bytes) };
+}
 
 /** The file really is what its content type says (checks the first bytes). */
 function looksLike(type: string, b: Uint8Array): boolean {

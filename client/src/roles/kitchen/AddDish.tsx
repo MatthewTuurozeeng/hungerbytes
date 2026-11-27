@@ -1,7 +1,6 @@
 import { MENU_CATEGORIES, type KitchenItem, type MenuCategory } from "@hungerbytes/core";
-import { useState, type FormEvent } from "react";
-import { ApiError, api } from "../../lib/api";
-import { uploadPhoto } from "../../lib/photo";
+import { useEffect, useRef, useState, type FormEvent } from "react";
+import { addDishWithPhoto } from "../../lib/photo";
 import { Button } from "../../ui";
 import { CATEGORY_LABEL } from "../../ui/food/FoodImage";
 
@@ -17,8 +16,8 @@ export function toPesewas(text: string): number | null {
 
 /**
  * K1 · Add a dish or drink. It goes on sale today with the portions given, and
- * appears on every student's menu straight away. A photo is optional; until
- * there is one, the menu shows a drawing.
+ * appears on every student's menu straight away, with the photo of the food
+ * taken here (required, so students always see what they are ordering).
  */
 export function AddDish({
   onAdded,
@@ -35,6 +34,18 @@ export function AddDish({
   const [photo, setPhoto] = useState<File | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [preview, setPreview] = useState<string | null>(null);
+  const previewRef = useRef<string | null>(null);
+  // Free the preview's memory when the form closes.
+  useEffect(() => () => void (previewRef.current && URL.revokeObjectURL(previewRef.current)), []);
+
+  function choosePhoto(file: File | null) {
+    if (previewRef.current) URL.revokeObjectURL(previewRef.current);
+    previewRef.current = file ? URL.createObjectURL(file) : null;
+    setPreview(previewRef.current);
+    setPhoto(file);
+    setError(null);
+  }
 
   async function submit(e: FormEvent) {
     e.preventDefault();
@@ -46,37 +57,30 @@ export function AddDish({
     if (!Number.isInteger(startingPortions) || startingPortions < 0 || startingPortions > 1000) {
       return setError("Portions is a whole number from 0 to 1000.");
     }
+    if (!photo) return setError("Add a photo of the food. Students see it on the menu.");
     setBusy(true);
     setError(null);
     try {
-      const r = await api<{ id: string; items: KitchenItem[] }>("/kitchen/menu", {
-        method: "POST",
-        body: JSON.stringify({
+      const r = await addDishWithPhoto<{ id: string; items: KitchenItem[] }>(
+        {
           name: name.trim(),
           description: description.trim(),
           category,
           pricePesewas,
           startingPortions,
-        }),
-      });
-      let items = r.items;
-      if (photo) {
-        try {
-          items = (await uploadPhoto<{ items: KitchenItem[] }>(r.id, photo)).items;
-        } catch {
-          // The dish is on the menu; only the photo failed. Say so, and keep going.
-          setBusy(false);
-          onAdded(`${name.trim()} (without its photo: tap its picture to try again)`, items);
-          return;
-        }
-      }
-      onAdded(name.trim(), items);
+        },
+        photo,
+      );
+      onAdded(name.trim(), r.items);
     } catch (err) {
       setBusy(false);
+      const code = err instanceof Error ? err.message : "";
       setError(
-        err instanceof ApiError && err.status === 400
+        code === "invalid_request"
           ? "Check the name, price and portions."
-          : "That didn't save. Check the connection and try again.",
+          : code === "not_a_photo" || code === "photo_too_big" || code === "no_canvas"
+            ? "That photo didn't work. Take another or choose a different one."
+            : "That didn't save. Check the connection and try again.",
       );
     }
   }
@@ -158,21 +162,36 @@ export function AddDish({
           />
         </label>
         <div className="flex flex-col gap-1.5">
-          <span className="text-body font-semibold">
-            Photo <span className="font-normal text-muted">(optional)</span>
-          </span>
-          <label className="flex min-h-11 cursor-pointer items-center gap-2 rounded-button border-[1.5px] border-line-strong bg-surface px-3 font-bold focus-within:outline-2 focus-within:outline-info">
+          <span className="text-body font-semibold">Photo of the food</span>
+          <label
+            className={`flex min-h-11 cursor-pointer items-center gap-2 rounded-button border-[1.5px] px-3 font-bold focus-within:outline-2 focus-within:outline-info ${
+              photo ? "border-good bg-good-tint text-good" : "border-line-strong bg-surface"
+            }`}
+          >
             <span className="truncate">{photo ? `✓ ${photo.name}` : "Take or choose photo"}</span>
             <input
               type="file"
               accept="image/*"
               className="sr-only"
               aria-label="Photo of the dish"
-              onChange={(e) => setPhoto(e.target.files?.[0] ?? null)}
+              onChange={(e) => choosePhoto(e.target.files?.[0] ?? null)}
             />
           </label>
         </div>
       </div>
+
+      {preview && (
+        <div className="flex items-center gap-3">
+          <img
+            src={preview}
+            alt={`Photo for ${name.trim() || "the new dish"}`}
+            className="size-[72px] rounded-[12px] object-cover"
+          />
+          <p className="text-caption text-muted">
+            This is how students will see it. Choose another photo to change it.
+          </p>
+        </div>
+      )}
 
       {error && (
         <p role="alert" className="text-body font-semibold text-warn">

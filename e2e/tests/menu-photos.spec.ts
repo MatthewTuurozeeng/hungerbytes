@@ -13,12 +13,12 @@ const dish = (page: Page, name: string) => page.getByRole("listitem").filter({ h
 test.describe("Menu pictures and new dishes", () => {
   test.beforeEach(resetToday);
 
-  test("every dish on S3 has a picture, in Food, Sides & extras and Drinks", async ({
+  test("every dish on S3 has a picture, in Food, Sides & extras, Drinks and Takeout", async ({
     browser,
   }) => {
     const ama = await signedInPage(browser, "ama");
     await ama.goto("/menu");
-    for (const section of ["Food", "Sides & extras", "Drinks"]) {
+    for (const section of ["Food", "Sides & extras", "Drinks", "Takeout"]) {
       await expect(ama.getByRole("heading", { name: section })).toBeVisible();
     }
     for (const name of [
@@ -28,13 +28,15 @@ test.describe("Menu pictures and new dishes", () => {
       "Sausages",
       "Water 1.5 L",
       "Malta Guinness",
+      "Paper bag",
+      "Plate",
     ]) {
       await expect(dish(ama, name).locator("svg, img").first()).toBeVisible();
     }
     await expect(dish(ama, "Red red")).toContainText("Bean stew, fried plantain and gari");
   });
 
-  test("the kitchen adds a dish with a photo; a student's menu shows it without a refresh", async ({
+  test("the kitchen adds a dish with its (required) photo; a student's menu shows it without a refresh", async ({
     browser,
   }) => {
     const ama = await signedInPage(browser, "ama");
@@ -49,7 +51,16 @@ test.describe("Menu pictures and new dishes", () => {
     await form.getByRole("radio", { name: /Food/ }).click();
     await form.getByLabel("Price (GH₵)").fill("18.50");
     await form.getByLabel("Portions today").fill("25");
+
+    // A photo of the food is needed: without one, nothing is added.
+    await form.getByRole("button", { name: "Add to today's menu" }).click();
+    await expect(form.getByRole("alert")).toHaveText(
+      "Add a photo of the food. Students see it on the menu.",
+    );
+    await expect(dish(ama, "Test waakye")).toHaveCount(0);
+
     await form.getByLabel("Photo of the dish").setInputFiles(photo("waakye.png"));
+    await expect(form.getByRole("img", { name: "Photo for Test waakye" })).toBeVisible();
     await form.getByRole("button", { name: "Add to today's menu" }).click();
     await expect(akos.getByText("Test waakye is on the menu.")).toBeVisible();
     await expect(dish(akos, "Test waakye")).toContainText("25 left");
