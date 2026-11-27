@@ -22,6 +22,13 @@
       "when": 1795734569930,
       "tag": "0002_counter_difference",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "6",
+      "when": 1795737941054,
+      "tag": "0003_menu_photos",
+      "breakpoints": true
     }
   ]
 }

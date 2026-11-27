@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { Link } from "react-router";
+import { FoodArt } from "../ui/food/FoodArt";
 
 /**
  * The public landing page at "/" for anyone signed out. Signed-in students
@@ -232,14 +233,22 @@ function PhoneMockup() {
             <p className="font-display text-[46px] leading-tight font-bold">482 19</p>
           </div>
           <div className="flex flex-col gap-1.5 rounded-card border-[1.5px] border-line bg-surface p-3 text-[13px]">
-            <div className="flex justify-between">
-              <span>Jollof rice</span>
-              <span>×1</span>
-            </div>
-            <div className="flex justify-between">
-              <span>Fried chicken</span>
-              <span>×1</span>
-            </div>
+            {(
+              [
+                ["jollof", "Jollof rice"],
+                ["chicken", "Chicken thigh"],
+              ] as const
+            ).map(([id, name]) => (
+              <div key={id} className="flex items-center justify-between">
+                <span className="flex items-center gap-2">
+                  <span className="size-7 overflow-hidden rounded-[8px] bg-plate">
+                    <FoodArt id={id} name={name} category="main" className="size-full" />
+                  </span>
+                  {name}
+                </span>
+                <span>×1</span>
+              </div>
+            ))}
             <div className="flex justify-between font-bold">
               <span>At the counter</span>
               <span>GH₵ 30.00</span>
@@ -450,7 +459,7 @@ function ForStaff() {
             body="See portions left for every dish. Add a pan, fix a count, or mark sold out, and every phone updates."
             demo={
               <div className="flex items-center justify-between rounded-[12px] bg-white/8 px-3 py-2.5">
-                <span className="font-semibold">Fried chicken</span>
+                <span className="font-semibold">Chicken thigh</span>
                 <span className="flex items-center gap-2">
                   <span className="rounded-chip bg-warn-tint px-2 py-0.5 text-caption font-semibold text-warn">
                     Low

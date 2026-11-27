@@ -5,6 +5,27 @@ import { call, connect, cookieFor, seed, today } from "./helpers";
 
 beforeAll(seed);
 
+const ALL_IDS = [
+  "jollof",
+  "plain_rice",
+  "fried_rice",
+  "fufu",
+  "banku",
+  "kenkey",
+  "redred",
+  "indomie",
+  "spaghetti",
+  "chicken",
+  "sausage",
+  "egg",
+  "fried_egg",
+  "water_small",
+  "water_large",
+  "malta",
+  "cocktail",
+  "coke",
+];
+
 const get = async (path: string, username: string) =>
   call(path, { headers: { cookie: await cookieFor(username) } });
 
@@ -24,21 +45,18 @@ describe("GET /api/menu/today", () => {
     const res = await get("/menu/today", "ama");
     expect(res.status).toBe(200);
     const body = (await res.json()) as MenuToday;
-    expect(body.items.map((i) => i.id)).toEqual([
-      "jollof",
-      "chicken",
-      "fish",
-      "egg",
-      "waakye",
-      "banku",
-    ]);
+    expect(body.items.map((i) => i.id)).toEqual(ALL_IDS);
     expect(body.items[0]).toEqual({
       id: "jollof",
       name: "Jollof rice",
       pricePesewas: 1500,
       left: 30,
       soldOut: false,
+      category: "main",
+      description: "Smoky party-style jollof",
+      imageUrl: null,
     });
+    expect(body.items.find((i) => i.id === "coke")).toMatchObject({ category: "drink", left: 48 });
     expect(body.counter).toEqual({ ahead: 0, waitSec: 0, queueTriggerMinutes: 5 });
   });
 
@@ -74,6 +92,9 @@ describe("kitchen stock (K1)", () => {
     expect(itemIn(items, "jollof")).toEqual({
       id: "jollof",
       name: "Jollof rice",
+      category: "main",
+      pricePesewas: 1500,
+      imageUrl: null,
       left: 50,
       soldOut: false,
       canUndo: true,
@@ -98,21 +119,21 @@ describe("kitchen stock (K1)", () => {
     ben.ws.close();
   });
 
-  it("waakye sold out reaches a student's menu, and undo brings it back", async () => {
+  it("red red sold out reaches a student's menu, and undo brings it back", async () => {
     const kofi = await connect("kofi");
-    await kitchen("waakye", { action: "soldOut" });
-    await kofi.next((m) => stockOf(m, "waakye")?.soldOut === true);
+    await kitchen("redred", { action: "soldOut" });
+    await kofi.next((m) => stockOf(m, "redred")?.soldOut === true);
 
     const menu = (await (await get("/menu/today", "kofi")).json()) as MenuToday;
-    expect(menu.items.find((i) => i.id === "waakye")).toMatchObject({ soldOut: true, left: 30 });
+    expect(menu.items.find((i) => i.id === "redred")).toMatchObject({ soldOut: true, left: 30 });
 
     const kitchenView = (await (await get("/kitchen/stock", "akos")).json()) as {
       items: KitchenItem[];
     };
-    expect(itemIn(kitchenView.items, "waakye")).toMatchObject({ soldOut: true, canUndo: true });
+    expect(itemIn(kitchenView.items, "redred")).toMatchObject({ soldOut: true, canUndo: true });
 
-    await kitchen("waakye", { action: "undo" });
-    await kofi.next((m) => stockOf(m, "waakye")?.soldOut === false);
+    await kitchen("redred", { action: "undo" });
+    await kofi.next((m) => stockOf(m, "redred")?.soldOut === false);
     kofi.ws.close();
   });
 

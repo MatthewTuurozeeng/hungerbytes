@@ -1,0 +1,53 @@
+import { MAX_PHOTO_BYTES } from "@hungerbytes/core";
+
+const SIDE = 640;
+
+/**
+ * Turn a camera photo into a small square JPEG for the menu: cropped to the
+ * centre, 640 × 640, and under the server's size limit. Phone photos are
+ * several MB; this makes them about 60–120 KB.
+ */
+export async function shrinkPhoto(file: File): Promise<Blob> {
+  // createImageBitmap applies the photo's rotation (EXIF), so it isn't sideways.
+  const bitmap = await createImageBitmap(file);
+  const crop = Math.min(bitmap.width, bitmap.height);
+  const side = Math.min(SIDE, crop);
+  const canvas = document.createElement("canvas");
+  canvas.width = side;
+  canvas.height = side;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) throw new Error("no_canvas");
+  ctx.drawImage(
+    bitmap,
+    (bitmap.width - crop) / 2,
+    (bitmap.height - crop) / 2,
+    crop,
+    crop,
+    0,
+    0,
+    side,
+    side,
+  );
+  bitmap.close();
+
+  for (const quality of [0.82, 0.7, 0.55, 0.4]) {
+    const blob = await new Promise<Blob | null>((resolve) =>
+      canvas.toBlob(resolve, "image/jpeg", quality),
+    );
+    if (blob && blob.size <= MAX_PHOTO_BYTES) return blob;
+  }
+  throw new Error("photo_too_big");
+}
+
+/** Send a dish photo. Returns the kitchen's updated list. */
+export async function uploadPhoto<T>(itemId: string, file: File): Promise<T> {
+  const body = await shrinkPhoto(file);
+  const res = await fetch(`/api/kitchen/menu/${itemId}/photo`, {
+    method: "PUT",
+    credentials: "same-origin",
+    headers: { "content-type": "image/jpeg" },
+    body,
+  });
+  if (!res.ok) throw new Error(`upload_failed_${res.status}`);
+  return (await res.json()) as T;
+}

@@ -16,7 +16,7 @@ test.describe("F6 · ordering: cart, review, confirm, PIN", () => {
 
   test("Ama orders jollof and chicken and gets a PIN", async ({ browser }) => {
     const ama = await signedInPage(browser, "ama");
-    await addToCart(ama, "Jollof rice", "Fried chicken");
+    await addToCart(ama, "Jollof rice", "Chicken thigh");
 
     // GH₵ 30 spent: the chip says so, and the egg cannot be added (fix 7).
     await expect(ama.getByText("GH₵ 0.00 left")).toBeVisible();
@@ -31,7 +31,7 @@ test.describe("F6 · ordering: cart, review, confirm, PIN", () => {
 
     // Back keeps the cart (fix 1).
     await ama.getByRole("link", { name: "Back" }).click();
-    await expect(dish(ama, "Fried chicken").getByRole("button", { name: "Added ✓" })).toBeVisible();
+    await expect(dish(ama, "Chicken thigh").getByRole("button", { name: "Added ✓" })).toBeVisible();
     await ama.getByRole("button", { name: /Review/ }).click();
 
     await ama.getByRole("button", { name: "Confirm order" }).click();
@@ -59,7 +59,7 @@ test.describe("F6 · ordering: cart, review, confirm, PIN", () => {
     const esi = await signedInPage(browser, "esi");
     const kofi = await signedInPage(browser, "kofi");
     for (const page of [esi, kofi]) {
-      await addToCart(page, "Fried chicken");
+      await addToCart(page, "Chicken thigh");
       await page.getByRole("button", { name: /Review/ }).click();
       await expect(page.getByRole("button", { name: "Confirm order" })).toBeEnabled();
     }
@@ -83,9 +83,9 @@ test.describe("F6 · ordering: cart, review, confirm, PIN", () => {
 
     const loser = esi.url().endsWith("/review") ? esi : kofi;
     await expect(loser).toHaveURL("/review");
-    await expect(loser.getByRole("alert")).toContainText("Fried chicken just sold out");
+    await expect(loser.getByRole("alert")).toContainText("Chicken thigh just sold out");
     // The cart is kept: chicken is still listed, with Remove.
-    await expect(loser.getByRole("region", { name: "Items" })).toContainText("Fried chicken");
+    await expect(loser.getByRole("region", { name: "Items" })).toContainText("Chicken thigh");
     await expect(loser.getByRole("button", { name: "Remove" })).toBeVisible();
   });
 

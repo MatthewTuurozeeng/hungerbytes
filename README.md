@@ -237,7 +237,8 @@ CANCELLED and EXPIRED return the order's portions to stock.
 | `sessions` | token_hash, user_id, expires_at |
 | `meal_plan_accounts` | user_id, balance_pesewas |
 | `meal_plan_charges` | id, user_id, order_id **unique**, amount_pesewas, created_at |
-| `menu_items` | id, name, price_pesewas, active, sort, starting_portions |
+| `menu_items` | id, name, price_pesewas, active, sort, starting_portions, category (`main`, `side`, `drink`), description, image_version (0 = no photo: the app draws the dish) |
+| `menu_images` | item_id, content_type, data (base64 JPEG/PNG/WebP, at most 512 KB; the kitchen tablet shrinks photos to 640 × 640 first), updated_at |
 | `daily_stock` | date, item_id, portions_left, sold_out |
 | `orders` | id, date, ticket, pin, user_id (nullable for walk-up), status, total_pesewas, confirmed_at, called_at, paid_at, cancelled_at, expired_at, payment_method, difference_pesewas, difference_method (cash/MoMo top-up when the balance was too low); `(date, pin)` and `(date, ticket)` **unique** |
 | `order_items` | order_id, item_id, qty (always 1 for Meal Plan orders; walk-ups can buy more), price_pesewas |
@@ -270,6 +271,8 @@ All routes are under `/api`. Requests and responses are validated with the Zod s
 | `POST /counter/orders/:id/printed` · `POST /counter/orders/:id/reprint` | counter | Log the coupon print / a reprint |
 | `POST /counter/walkup` | counter | Walk-up order + payment method |
 | `GET /kitchen/stock` · `POST /kitchen/stock/:itemId` | kitchen | Read stock; add portions, take portions off (−1), set count, sold out, undo |
+| `POST /kitchen/menu` · `PUT /kitchen/menu/:itemId/photo` | kitchen | Add a dish or drink, on sale from today; upload a dish photo (the image as the body) |
+| `GET /images/menu/:itemId?v=` | public | A dish photo, cached for a year (the version changes with each new photo) |
 | `GET /admin/settings` · `PUT /admin/settings` | admin | Queue and expiry settings |
 | `GET/POST/PATCH /admin/menu` | admin | Manage menu |
 | `GET /admin/timing-log.csv?date=` | admin | Export |
@@ -285,6 +288,7 @@ type Live =
   | { t: "called"; pin: string; deadline: string }                                       // student
   | { t: "stock"; items: { id: string; left: number; soldOut: boolean }[] }              // everyone
   | { t: "counter"; waiting: number; called: number }                                    // counter, kitchen
+  | { t: "menu" }                                                                         // everyone: a dish or photo was added; load the menu again
   | { t: "queue"; ahead: number; waitSec: number }                                      // students: wait if ordering now (S2)
   | { t: "notice"; text: string };                                                       // everyone
 ```

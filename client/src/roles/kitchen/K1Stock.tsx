@@ -1,9 +1,12 @@
-import { isLow, type KitchenItem, type StockActionBody } from "@hungerbytes/core";
+import { MENU_CATEGORIES, isLow, type KitchenItem, type StockActionBody } from "@hungerbytes/core";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { ApiError, api } from "../../lib/api";
 import { useLive } from "../../lib/live";
+import { uploadPhoto } from "../../lib/photo";
 import { Button, Chip } from "../../ui";
+import { CATEGORY_LABEL, FoodImage } from "../../ui/food/FoodImage";
 import { StaffBar } from "../../ui/StaffBar";
+import { AddDish } from "./AddDish";
 
 const PAN = 20;
 const UNDO_SHOWN_MS = 15_000;
@@ -35,12 +38,15 @@ function errorText(err: unknown): string {
  * K1 · Kitchen stock. +20 for a new pan, tap the count to type an exact number,
  * −1, Sold out (kept apart from +20), and Undo (fix 11). "Low" at 5 or fewer
  * (fix 12). Every change goes through Hallmark and reaches every screen at once.
+ * The kitchen also adds new dishes, and taps a dish's picture to take its photo.
  */
 export function K1Stock() {
   const [items, setItems] = useState<KitchenItem[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [editing, setEditing] = useState<string | null>(null);
   const [lastChange, setLastChange] = useState<{ itemId: string; text: string } | null>(null);
+  const [adding, setAdding] = useState(false);
+  const [done, setDone] = useState<string | null>(null);
 
   const load = useCallback(() => {
     api<{ items: KitchenItem[] }>("/kitchen/stock")
@@ -49,8 +55,9 @@ export function K1Stock() {
   }, []);
   useEffect(load, [load]);
 
-  // Orders, cancels and other tablets change counts too.
+  // Orders, cancels and other tablets change counts too; another tablet may add a dish.
   useLive((m) => {
+    if (m.t === "menu") return load();
     if (m.t !== "stock") return;
     setItems(
       (prev) =>
@@ -88,6 +95,18 @@ export function K1Stock() {
     }
   }
 
+  async function photo(item: KitchenItem, file: File) {
+    setError(null);
+    setDone(null);
+    try {
+      const r = await uploadPhoto<{ items: KitchenItem[] }>(item.id, file);
+      setItems(r.items);
+      setDone(`New photo for ${item.name} is on the menu.`);
+    } catch {
+      setError(`The photo of ${item.name} didn't upload. Try again, or try another photo.`);
+    }
+  }
+
   const undoTarget = lastChange && items?.find((i) => i.id === lastChange.itemId);
 
   return (
@@ -109,32 +128,82 @@ export function K1Stock() {
       )}
       {items?.length === 0 && <p className="text-muted">No dishes on the menu today.</p>}
 
-      <ul className="flex flex-col gap-3" aria-label="Stock">
-        {items?.map((item) => (
-          <li key={item.id}>
-            {item.soldOut ? (
-              <div className="flex min-h-[72px] items-center gap-3 rounded-card border-[1.5px] border-line bg-disabled px-4 py-3">
-                <p className="flex-1 text-body font-semibold">{item.name}</p>
-                <span className="text-body font-semibold text-warn">Sold out</span>
-                <Button
-                  variant="secondary"
-                  aria-label={`Undo sold out for ${item.name}`}
-                  onClick={() => act(item, { action: "undo" })}
-                >
-                  Undo
-                </Button>
-              </div>
-            ) : (
-              <StockRow
-                item={item}
-                editing={editing === item.id}
-                onEdit={(on) => setEditing(on ? item.id : null)}
-                onAction={(a) => act(item, a)}
-              />
-            )}
-          </li>
-        ))}
-      </ul>
+      <div className="flex items-center justify-between gap-3">
+        <p className="text-caption text-muted">Tap a picture to take or choose its photo.</p>
+        {!adding && (
+          <Button
+            variant="secondary"
+            onClick={() => {
+              setDone(null);
+              setAdding(true);
+            }}
+          >
+            + Add a dish
+          </Button>
+        )}
+      </div>
+      {done && (
+        <p
+          role="status"
+          className="rounded-card bg-good-tint p-3 text-body font-semibold text-good"
+        >
+          {done}
+        </p>
+      )}
+      {adding && (
+        <AddDish
+          onCancel={() => setAdding(false)}
+          onAdded={(name, next) => {
+            setItems(next);
+            setAdding(false);
+            setDone(`${name} is on the menu.`);
+          }}
+        />
+      )}
+
+      {MENU_CATEGORIES.map((category) => {
+        const inSection = items?.filter((i) => i.category === category) ?? [];
+        if (inSection.length === 0) return null;
+        return (
+          <section
+            key={category}
+            aria-labelledby={`k1-${category}`}
+            className="flex flex-col gap-3"
+          >
+            <h2 id={`k1-${category}`} className="pt-2 font-display text-bar font-bold">
+              {CATEGORY_LABEL[category]}
+            </h2>
+            <ul className="flex flex-col gap-3" aria-label={CATEGORY_LABEL[category]}>
+              {inSection.map((item) => (
+                <li key={item.id}>
+                  {item.soldOut ? (
+                    <div className="flex min-h-[72px] items-center gap-3 rounded-card border-[1.5px] border-line bg-disabled px-4 py-3">
+                      <PhotoButton item={item} onPhoto={(f) => photo(item, f)} />
+                      <p className="flex-1 text-body font-semibold">{item.name}</p>
+                      <span className="text-body font-semibold text-warn">Sold out</span>
+                      <Button
+                        variant="secondary"
+                        aria-label={`Undo sold out for ${item.name}`}
+                        onClick={() => act(item, { action: "undo" })}
+                      >
+                        Undo
+                      </Button>
+                    </div>
+                  ) : (
+                    <StockRow
+                      item={item}
+                      editing={editing === item.id}
+                      onEdit={(on) => setEditing(on ? item.id : null)}
+                      onAction={(a) => act(item, a)}
+                      onPhoto={(f) => photo(item, f)}
+                    />
+                  )}
+                </li>
+              ))}
+            </ul>
+          </section>
+        );
+      })}
 
       <p className="text-caption text-muted">
         Portions go down with each order and come back when orders are cancelled or expire.
@@ -158,16 +227,72 @@ export function K1Stock() {
   );
 }
 
+/**
+ * The dish's picture, which opens the camera or the photo library. The photo is
+ * cropped square and made small on the tablet before it is sent.
+ */
+function PhotoButton({ item, onPhoto }: { item: KitchenItem; onPhoto(file: File): Promise<void> }) {
+  const [busy, setBusy] = useState(false);
+  return (
+    <label
+      className={`relative cursor-pointer rounded-[12px] focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-info ${busy ? "opacity-60" : ""}`}
+      title={`Photo of ${item.name}`}
+    >
+      <FoodImage
+        id={item.id}
+        name={item.name}
+        category={item.category}
+        imageUrl={item.imageUrl}
+        className="size-12"
+      />
+      <span className="absolute -right-1 -bottom-1 grid size-5 place-items-center rounded-full bg-ink text-[11px] text-on-dark">
+        {busy ? (
+          "…"
+        ) : (
+          <svg
+            viewBox="0 0 24 24"
+            className="size-3"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2.4"
+            aria-hidden
+          >
+            <path d="M4 8h3l2-3h6l2 3h3v11H4Z" strokeLinejoin="round" />
+            <circle cx="12" cy="13" r="3.5" />
+          </svg>
+        )}
+      </span>
+      <input
+        type="file"
+        accept="image/*"
+        className="sr-only"
+        aria-label={`Change the photo of ${item.name}`}
+        disabled={busy}
+        onChange={async (e) => {
+          const file = e.target.files?.[0];
+          e.target.value = "";
+          if (!file) return;
+          setBusy(true);
+          await onPhoto(file);
+          setBusy(false);
+        }}
+      />
+    </label>
+  );
+}
+
 function StockRow({
   item,
   editing,
   onEdit,
   onAction,
+  onPhoto,
 }: {
   item: KitchenItem;
   editing: boolean;
   onEdit(on: boolean): void;
   onAction(a: StockActionBody): Promise<boolean>;
+  onPhoto(file: File): Promise<void>;
 }) {
   const [draft, setDraft] = useState("");
 
@@ -180,6 +305,7 @@ function StockRow({
 
   return (
     <div className="flex min-h-[72px] flex-wrap items-center gap-3 rounded-card border-[1.5px] border-line bg-surface px-4 py-3">
+      <PhotoButton item={item} onPhoto={onPhoto} />
       <p className="flex flex-1 items-center gap-2 text-body font-semibold">
         {item.name}
         {isLow(item) && <Chip tone="warn">Low</Chip>}

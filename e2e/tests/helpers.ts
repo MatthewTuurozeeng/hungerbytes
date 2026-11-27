@@ -50,6 +50,11 @@ export async function resetToday() {
        WHEN 'queueTriggerMinutes' THEN '5' WHEN 'callAtPeopleLeft' THEN '3'
        WHEN 'holdMinutes' THEN '45' WHEN 'holdAfterCallMinutes' THEN '15'
        WHEN 'defaultServiceSeconds' THEN '30' ELSE value END`,
+    // Dishes added by tests ("Test …") and every photo: back to the drawings.
+    "DELETE FROM menu_images",
+    "UPDATE menu_items SET image_version = 0",
+    "DELETE FROM daily_stock WHERE item_id LIKE 'test_%'",
+    "DELETE FROM menu_items WHERE id LIKE 'test_%'",
     "DELETE FROM meal_plan_accounts WHERE user_id LIKE 'u_fill%'",
     "DELETE FROM sessions WHERE user_id LIKE 'u_fill%'",
     "DELETE FROM users WHERE id LIKE 'u_fill%'",

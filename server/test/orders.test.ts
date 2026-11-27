@@ -34,7 +34,7 @@ describe("POST /api/orders", () => {
       waitSec: 0,
       items: [
         { itemId: "jollof", name: "Jollof rice", pricePesewas: 1500 },
-        { itemId: "chicken", name: "Fried chicken", pricePesewas: 1500 },
+        { itemId: "chicken", name: "Chicken thigh", pricePesewas: 1500 },
       ],
     });
     expect(order.calledAt).toBe(order.confirmedAt);
@@ -77,10 +77,10 @@ describe("POST /api/orders", () => {
   });
 
   it("refuses an order the balance cannot cover", async () => {
-    const res = await post("kofi", ["fish"]); // GH₵ 20.00 with GH₵ 15.00
+    const res = await post("kofi", ["fufu"]); // GH₵ 20.00 with GH₵ 15.00
     expect(res.status).toBe(409);
     expect(await res.json()).toEqual({ error: "not_enough_balance", balancePesewas: 1500 });
-    expect(await left("fish")).toBe(30);
+    expect(await left("fufu")).toBe(30);
   });
 
   it("two students, last chicken: exactly one gets it", async () => {

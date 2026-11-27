@@ -1,46 +1,46 @@
 import { expect, request, test } from "@playwright/test";
 import { BASE, signedInPage } from "./helpers";
 
-/** Put waakye back on sale, so the test starts the same however the last run ended. */
-async function resetWaakye() {
+/** Put red red back on sale, so the test starts the same however the last run ended. */
+async function resetRedred() {
   const api = await request.newContext({ baseURL: BASE });
   await api.post("/api/auth/login", { data: { username: "akos", password: "demo1234" } });
   const res = await api.get("/api/kitchen/stock");
   const { items } = (await res.json()) as { items: { id: string; soldOut: boolean }[] };
-  if (items.find((i) => i.id === "waakye")?.soldOut) {
-    await api.post("/api/kitchen/stock/waakye", { data: { action: "undo" } });
+  if (items.find((i) => i.id === "redred")?.soldOut) {
+    await api.post("/api/kitchen/stock/redred", { data: { action: "undo" } });
   }
   await api.dispose();
 }
 
 test.describe("F5 · menu and kitchen stock", () => {
-  test.beforeEach(resetWaakye);
+  test.beforeEach(resetRedred);
 
-  test("kitchen marks waakye sold out; S3 on another phone updates within a second", async ({
+  test("kitchen marks red red sold out; S3 on another phone updates within a second", async ({
     browser,
   }) => {
     const ama = await signedInPage(browser, "ama");
     await ama.getByRole("button", { name: "See today's menu" }).click();
     await expect(ama).toHaveURL("/menu");
-    const waakye = ama.getByRole("listitem").filter({ hasText: "Waakye" });
-    await expect(waakye).toBeVisible();
-    await expect(waakye.getByText("Sold out")).toBeHidden();
+    const redred = ama.getByRole("listitem").filter({ hasText: "Red red" });
+    await expect(redred).toBeVisible();
+    await expect(redred.getByText("Sold out")).toBeHidden();
 
     const akos = await signedInPage(browser, "akos");
-    await akos.getByRole("button", { name: "Mark Waakye sold out" }).click();
+    await akos.getByRole("button", { name: "Mark Red red sold out" }).click();
 
     // No reload on Ama's phone.
-    await expect(waakye.getByText("Sold out")).toBeVisible({ timeout: 1000 });
+    await expect(redred.getByText("Sold out")).toBeVisible({ timeout: 1000 });
 
     // S2 leaves it off "Today" (fix 8).
     await ama.getByRole("link", { name: "Back" }).click();
     const today = ama.getByRole("region", { name: "Today's menu" });
     await expect(today).toContainText("Jollof rice");
-    await expect(today).not.toContainText("Waakye");
+    await expect(today).not.toContainText("Red red");
 
     // Undo brings it back everywhere.
-    await akos.getByRole("button", { name: "Undo sold out for Waakye" }).click();
-    await expect(today).toContainText("Waakye", { timeout: 1000 });
+    await akos.getByRole("button", { name: "Undo sold out for Red red" }).click();
+    await expect(today).toContainText("Red red", { timeout: 1000 });
   });
 
   test("S2 shows the balance, the wait and today's dishes", async ({ browser }) => {

@@ -51,6 +51,8 @@ export async function buildSeedSql(today: string): Promise<string[]> {
         active: true,
         sort: m.sort,
         starting_portions: m.startingPortions,
+        category: m.category,
+        description: m.description,
       }),
     );
     out.push(

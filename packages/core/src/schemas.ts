@@ -1,5 +1,5 @@
 import { z } from "zod";
-import type { IsoTime, ItemId, OrderStatus, Role } from "./types";
+import { MENU_CATEGORIES, type IsoTime, type ItemId, type OrderStatus, type Role } from "./types";
 
 /* Request bodies and params for every API route (README section 8). */
 
@@ -59,6 +59,19 @@ export const StockActionBody = z.discriminatedUnion("action", [
   z.object({ action: z.literal("undo") }),
 ]);
 
+/** POST /kitchen/menu: the kitchen adds a dish or drink to the menu, on sale from today. */
+export const KitchenDishBody = z.object({
+  name: z.string().trim().min(2, "Give the dish a name").max(40),
+  description: z.string().trim().max(60).default(""),
+  category: z.enum(MENU_CATEGORIES),
+  pricePesewas: pesewas.min(50, "Price is at least GH₵ 0.50"),
+  startingPortions: z.number().int().min(0).max(1000),
+});
+
+/** A dish photo: JPEG, PNG or WebP, at most this many bytes (the app shrinks photos first). */
+export const MAX_PHOTO_BYTES = 512 * 1024;
+export const PHOTO_TYPES = ["image/jpeg", "image/png", "image/webp"] as const;
+
 // Admin
 export const SettingsBody = z.object({
   queueTriggerMinutes: z.number().int().min(0).max(60),
@@ -74,6 +87,8 @@ export const MenuItemCreateBody = z.object({
   active: z.boolean().default(true),
   sort: z.number().int().min(0).default(0),
   startingPortions: z.number().int().min(0).max(1000).default(30),
+  category: z.enum(MENU_CATEGORIES).default("main"),
+  description: z.string().trim().max(60).default(""),
 });
 export const MenuItemPatchBody = MenuItemCreateBody.partial();
 
@@ -93,6 +108,7 @@ export type OrderBody = z.infer<typeof OrderBody>;
 export type WalkupBody = z.infer<typeof WalkupBody>;
 export type ChargeBody = z.infer<typeof ChargeBody>;
 export type StockActionBody = z.infer<typeof StockActionBody>;
+export type KitchenDishBody = z.infer<typeof KitchenDishBody>;
 export type SettingsBody = z.infer<typeof SettingsBody>;
 export type MenuItemCreateBody = z.infer<typeof MenuItemCreateBody>;
 export type MenuItemPatchBody = z.infer<typeof MenuItemPatchBody>;
@@ -105,6 +121,7 @@ export type Live =
   | { t: "stock"; items: { id: ItemId; left: number; soldOut: boolean }[] } // everyone
   | { t: "counter"; waiting: number; called: number } // counter, kitchen
   | { t: "queue"; ahead: number; waitSec: number } // students: the wait for someone ordering now (S2)
+  | { t: "menu" } // everyone: a dish was added or got a new photo; load the menu again
   | { t: "notice"; text: string }; // anyone; also the F4 test trigger
 
 /** Who a live message goes to. */

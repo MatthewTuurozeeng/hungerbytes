@@ -5,7 +5,7 @@
  * Money is whole pesewas (integer). Times are UTC ISO strings (text).
  * `date` columns are the Accra calendar day, "YYYY-MM-DD".
  */
-import { ORDER_STATUSES, PAYMENT_METHODS, ROLES } from "@hungerbytes/core";
+import { MENU_CATEGORIES, ORDER_STATUSES, PAYMENT_METHODS, ROLES } from "@hungerbytes/core";
 import { sql } from "drizzle-orm";
 import {
   index,
@@ -71,6 +71,22 @@ export const menuItems = sqliteTable("menu_items", {
   sort: integer("sort").notNull().default(0),
   /** Portions each day starts with (A1 menu management). */
   startingPortions: integer("starting_portions").notNull().default(30),
+  /** Where it appears on the menu: Food, Sides & extras, or Drinks. */
+  category: text("category", { enum: MENU_CATEGORIES }).notNull().default("main"),
+  /** One short line under the name, e.g. "With grilled tilapia and pepper". */
+  description: text("description").notNull().default(""),
+  /** 0 = no photo yet (the app draws an illustration). Goes up with each new photo. */
+  imageVersion: integer("image_version").notNull().default(0),
+});
+
+/** A photo of a dish, taken by the kitchen. Small JPEG/PNG/WebP, stored as base64. */
+export const menuImages = sqliteTable("menu_images", {
+  itemId: text("item_id")
+    .primaryKey()
+    .references(() => menuItems.id, { onDelete: "cascade" }),
+  contentType: text("content_type").notNull(),
+  data: text("data").notNull(),
+  updatedAt: text("updated_at").notNull().default(now),
 });
 
 export const dailyStock = sqliteTable(

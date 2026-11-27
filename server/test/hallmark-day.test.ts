@@ -17,7 +17,26 @@ describe("Hallmark start of day", () => {
     const snap = await getHallmark(env).snapshot();
 
     expect(snap.date).toBe(today);
-    expect(snap.stock.map((s) => s.id)).toEqual(["jollof", "chicken", "fish", "egg", "waakye"]);
+    // Every active dish, in menu order (Food, Sides & extras, Drinks), without banku.
+    expect(snap.stock.map((s) => s.id)).toEqual([
+      "jollof",
+      "plain_rice",
+      "fried_rice",
+      "fufu",
+      "kenkey",
+      "redred",
+      "indomie",
+      "spaghetti",
+      "chicken",
+      "sausage",
+      "egg",
+      "fried_egg",
+      "water_small",
+      "water_large",
+      "malta",
+      "cocktail",
+      "coke",
+    ]);
     expect(snap.stock.find((s) => s.id === "chicken")).toEqual({
       id: "chicken",
       left: 12,
@@ -26,7 +45,7 @@ describe("Hallmark start of day", () => {
     const rows = await env.DB.prepare("SELECT count(*) AS n FROM daily_stock WHERE date = ?")
       .bind(today)
       .first<{ n: number }>();
-    expect(rows?.n).toBe(5);
+    expect(rows?.n).toBe(17);
     expect(snap.openOrders).toEqual([]);
   });
 
@@ -44,7 +63,7 @@ describe("Hallmark start of day", () => {
           ).bind(id, it),
         ),
       ]);
-    await add("o2", 2, "48220", "CALLED", ["fish"]);
+    await add("o2", 2, "48220", "CALLED", ["fufu"]);
     await add("o1", 1, "48219", "WAITING", ["jollof", "chicken"]);
     await add("o3", 3, "48221", "PAID", ["egg"]);
 
@@ -55,7 +74,7 @@ describe("Hallmark start of day", () => {
       snap.openOrders.map((o) => [o.ticket, o.status, o.items.map((i) => i.itemId).sort()]),
     ).toEqual([
       [1, "WAITING", ["chicken", "jollof"]],
-      [2, "CALLED", ["fish"]],
+      [2, "CALLED", ["fufu"]],
     ]);
   });
 });

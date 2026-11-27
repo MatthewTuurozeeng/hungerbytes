@@ -1,8 +1,10 @@
-// Matches the Figma "Dish row" component (S3 menu, S6 edit order).
-// 75px tall, padding 10px, gap 10px, radius 14px, white with 1.5px border; sold-out rows use bg-disabled.
-// Thumbnail: 44 x 54 plate-coloured tile. Name: Body/Strong 15px. Price: Caption 13px muted.
-import { formatGhs } from "@hungerbytes/core";
+// Matches the Figma "Dish row" component (S3 menu, S6 edit order), with a larger picture
+// so students see the dish: 72 x 72 photo or illustration. Padding 10px, gap 12px,
+// radius 14px, white with 1.5px border; sold-out rows use bg-disabled.
+// Name: Body/Strong 15px. Description and price: Caption 13px muted.
+import { formatGhs, type MenuCategory } from "@hungerbytes/core";
 import { Button } from "./Button";
+import { FoodImage } from "./food/FoodImage";
 
 /**
  * "view" shows the dish with no action. "removed" is a dish taken out of an
@@ -11,13 +13,21 @@ import { Button } from "./Button";
 type State = "view" | "add" | "added" | "remove" | "removed" | "soldout" | "unaffordable";
 
 export function DishRow({
+  id,
   name,
+  category,
+  description,
+  imageUrl,
   pricePesewas,
   state,
   note,
   onAction,
 }: {
+  id: string;
   name: string;
+  category: MenuCategory;
+  description?: string;
+  imageUrl: string | null;
   pricePesewas: number;
   state: State;
   /** Extra line under the price, e.g. "Only 3 left". */
@@ -28,16 +38,23 @@ export function DishRow({
   const removed = state === "removed";
   return (
     <div
-      className={`flex min-h-[75px] items-center gap-2.5 rounded-card border-[1.5px] border-line p-2.5 ${soldOut ? "bg-disabled" : "bg-surface"}`}
+      className={`flex min-h-[92px] items-center gap-3 rounded-card border-[1.5px] border-line p-2.5 ${soldOut ? "bg-disabled" : "bg-surface"}`}
     >
-      <div className="h-[54px] w-11 shrink-0 rounded-[10px] bg-plate" aria-hidden />
+      <FoodImage
+        id={id}
+        name={name}
+        category={category}
+        imageUrl={imageUrl}
+        className={`size-[72px] ${soldOut || removed ? "opacity-50 grayscale" : ""}`}
+      />
       <div className="min-w-0 flex-1">
         <p
           className={`truncate text-body font-semibold ${removed ? "text-muted line-through" : ""}`}
         >
           {name}
         </p>
-        <p className="text-caption text-muted">{formatGhs(pricePesewas)}</p>
+        {description && <p className="truncate text-caption text-muted">{description}</p>}
+        <p className="text-caption font-semibold">{formatGhs(pricePesewas)}</p>
         {note && !soldOut && <p className="text-caption font-semibold text-warn">{note}</p>}
         {state === "unaffordable" && <p className="text-caption text-warn">Not enough balance</p>}
       </div>

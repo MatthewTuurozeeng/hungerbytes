@@ -40,13 +40,13 @@ async function currentOrder(username: string): Promise<Order> {
 test.describe("F7 · edit and cancel", () => {
   test.beforeEach(resetToday);
 
-  test("Ama swaps chicken for fish: PIN, ticket and place unchanged; K1 chicken +1, fish −1", async ({
+  test("Ama swaps chicken for fufu: PIN, ticket and place unchanged; K1 chicken +1, fufu −1", async ({
     browser,
   }) => {
     await orderAs("kofi", ["egg"]); // someone ahead of Ama
     const before = await orderAs("ama", ["chicken", "egg"]);
     expect(await k1("chicken")).toBe(29);
-    expect(await k1("fish")).toBe(30);
+    expect(await k1("fufu")).toBe(30);
 
     const ama = await signedInPage(browser, "ama");
     await ama.goto("/order");
@@ -57,29 +57,29 @@ test.describe("F7 · edit and cancel", () => {
     ).toBeVisible();
 
     // Same labels as S3 (fix 6); removed shows "Removed · Undo".
-    await dish(ama, "Fried chicken").getByRole("button", { name: "Added ✓" }).click();
-    await expect(dish(ama, "Fried chicken")).toContainText("Removed ·");
-    await ama.getByRole("button", { name: "Undo removing Fried chicken" }).click();
-    await expect(dish(ama, "Fried chicken").getByRole("button", { name: "Added ✓" })).toBeVisible();
-    await dish(ama, "Fried chicken").getByRole("button", { name: "Added ✓" }).click();
+    await dish(ama, "Chicken thigh").getByRole("button", { name: "Added ✓" }).click();
+    await expect(dish(ama, "Chicken thigh")).toContainText("Removed ·");
+    await ama.getByRole("button", { name: "Undo removing Chicken thigh" }).click();
+    await expect(dish(ama, "Chicken thigh").getByRole("button", { name: "Added ✓" })).toBeVisible();
+    await dish(ama, "Chicken thigh").getByRole("button", { name: "Added ✓" }).click();
 
-    await dish(ama, "Fried fish").getByRole("button", { name: "Add" }).click();
-    await expect(dish(ama, "Fried fish").getByRole("button", { name: "Added ✓" })).toBeVisible();
+    await dish(ama, "Fufu").getByRole("button", { name: "Add" }).click();
+    await expect(dish(ama, "Fufu").getByRole("button", { name: "Added ✓" })).toBeVisible();
     const totals = ama.getByRole("region", { name: "New total" });
     await expect(totals).toContainText("GH₵ 25.00");
     await expect(totals).toContainText("GH₵ 5.00");
 
     await ama.getByRole("button", { name: "Save changes" }).click();
     await expect(ama).toHaveURL("/order");
-    await expect(ama.getByRole("region", { name: "Items" })).toContainText("Fried fish");
-    await expect(ama.getByRole("region", { name: "Items" })).not.toContainText("Fried chicken");
+    await expect(ama.getByRole("region", { name: "Items" })).toContainText("Fufu");
+    await expect(ama.getByRole("region", { name: "Items" })).not.toContainText("Chicken thigh");
 
     const after = await currentOrder("ama");
     expect(after.pin).toBe(before.pin);
     expect(after.ticket).toBe(before.ticket);
     expect(after.ahead).toBe(before.ahead);
     expect(await k1("chicken")).toBe(30);
-    expect(await k1("fish")).toBe(29);
+    expect(await k1("fufu")).toBe(29);
   });
 
   test("cancel: Keep my order closes the sheet; Yes cancels and the food goes back", async ({

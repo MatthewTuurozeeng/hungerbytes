@@ -41,7 +41,7 @@ beforeAll(async () => {
   await seed();
   ama = await confirm("ama", ["jollof", "chicken"]);
   kofi = await confirm("kofi", ["egg"]);
-  esi = await confirm("esi", ["banku", "fish", "egg"]); // GH₵ 75.00
+  esi = await confirm("esi", ["banku", "fufu", "egg"]); // GH₵ 75.00
 });
 
 describe("C1: find", () => {
@@ -58,7 +58,7 @@ describe("C1: find", () => {
       student: { name: "Ama Mensah", studentId: "51232026" },
       items: [
         { itemId: "jollof", name: "Jollof rice", pricePesewas: 1500 },
-        { itemId: "chicken", name: "Fried chicken", pricePesewas: 1500 },
+        { itemId: "chicken", name: "Chicken thigh", pricePesewas: 1500 },
       ],
       totalPesewas: 3000,
       balancePesewas: 3000,
@@ -188,7 +188,7 @@ describe("C5: balance too low (fix 13)", () => {
       mealPlanPesewas: 7000,
       newBalancePesewas: 0,
     });
-    expect(receipt.items.map((i) => i.itemId)).toEqual(["banku", "fish"]);
+    expect(receipt.items.map((i) => i.itemId)).toEqual(["banku", "fufu"]);
     expect(await eggLeft()).toBe(eggBefore + 1);
   });
 

@@ -41,13 +41,55 @@ export const DEMO_USERS: {
   { id: "u_admin", username: "admin", displayName: "Admin", studentId: null, role: "admin" },
 ];
 
+/**
+ * Today's Hallmark menu. Prices in pesewas. Drinks start with more stock.
+ * `sort` keeps each section in this order: Food, then Sides & extras, then Drinks.
+ */
+const FOOD: [id: string, name: string, price: number, description: string][] = [
+  ["jollof", "Jollof rice", 1500, "Smoky party-style jollof"],
+  ["plain_rice", "Plain rice", 1000, "Steamed white rice"],
+  ["fried_rice", "Fried rice", 1500, "With mixed vegetables"],
+  ["fufu", "Fufu", 2000, "With light soup"],
+  ["banku", "Banku", 5000, "With grilled tilapia and pepper"],
+  ["kenkey", "Kenkey platter", 2500, "With fried fish, pepper and shito"],
+  ["redred", "Red red", 1800, "Bean stew, fried plantain and gari"],
+  ["indomie", "Indomie noodles", 1500, "Stir-fried with egg and vegetables"],
+  ["spaghetti", "Stir-fry spaghetti", 1800, "With vegetables and sausage"],
+];
+const SIDES: typeof FOOD = [
+  ["chicken", "Chicken thigh", 1500, "Grilled, well seasoned"],
+  ["sausage", "Sausages", 800, "Two grilled sausages"],
+  ["egg", "Boiled egg", 500, "Hard boiled"],
+  ["fried_egg", "Fried egg", 500, "Sunny side up"],
+];
+const DRINKS: typeof FOOD = [
+  ["water_small", "Water 0.5 L", 200, "Still water, small bottle"],
+  ["water_large", "Water 1.5 L", 500, "Still water, large bottle"],
+  ["malta", "Malta Guinness", 1000, "Chilled malt drink"],
+  ["cocktail", "Fruit cocktail", 800, "Chilled fruit drink"],
+  ["coke", "Coca-Cola", 800, "Chilled, 350 ml"],
+];
+
+const section = (
+  items: typeof FOOD,
+  category: "main" | "side" | "drink",
+  firstSort: number,
+  startingPortions: number,
+) =>
+  items.map(([id, name, pricePesewas, description], i) => ({
+    id,
+    name,
+    pricePesewas,
+    description,
+    category,
+    sort: firstSort + i,
+    startingPortions,
+  }));
+
 export const DEMO_MENU = [
-  { id: "jollof", name: "Jollof rice", pricePesewas: 1500 },
-  { id: "chicken", name: "Fried chicken", pricePesewas: 1500 },
-  { id: "fish", name: "Fried fish", pricePesewas: 2000 },
-  { id: "egg", name: "Boiled egg", pricePesewas: 500 },
-  { id: "waakye", name: "Waakye", pricePesewas: 1800 },
-  { id: "banku", name: "Banku", pricePesewas: 5000 },
-].map((m, i) => ({ ...m, sort: i, startingPortions: 30 }));
+  ...section(FOOD, "main", 0, 30),
+  ...section(SIDES, "side", 20, 30),
+  ...section(DRINKS, "drink", 40, 48),
+];
 
 export const DEMO_SETTINGS = DEFAULT_SETTINGS;

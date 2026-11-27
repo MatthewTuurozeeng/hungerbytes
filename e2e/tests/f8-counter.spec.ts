@@ -121,7 +121,7 @@ test.describe("F8 · counter: find, check, charge, print", () => {
   });
 
   test("balance too low: remove an item, then charge (fix 13)", async ({ browser }) => {
-    const esi = await orderAs("esi", ["banku", "fish", "egg"]); // GH₵ 75.00
+    const esi = await orderAs("esi", ["banku", "fufu", "egg"]); // GH₵ 75.00
     sql("UPDATE meal_plan_accounts SET balance_pesewas = 7000 WHERE user_id = 'u_esi'");
     const ben = await counter(browser);
 

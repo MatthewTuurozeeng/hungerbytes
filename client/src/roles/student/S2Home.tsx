@@ -21,8 +21,11 @@ export function S2Home() {
   const { balance, order, notice } = useStudent();
   const { menu, error, reload } = useMenuToday();
 
-  // Same data as S3; sold-out dishes are left off (fix 8).
-  const today = menu?.items.filter((i) => isAvailable(i)).map((i) => i.name);
+  // Same data as S3; sold-out dishes are left off (fix 8). The main dishes by name;
+  // sides and drinks are summed up, so the card stays short.
+  const available = menu?.items.filter((i) => isAvailable(i));
+  const today = available?.filter((i) => i.category === "main").map((i) => i.name);
+  const extras = available?.some((i) => i.category !== "main");
 
   return (
     <main className="screen-phone">
@@ -74,7 +77,13 @@ export function S2Home() {
           </p>
         ) : (
           <p className="text-body">
-            {!today ? "…" : today.length ? today.join(" · ") : "Everything is sold out for now"}
+            {!today
+              ? "…"
+              : today.length
+                ? `${today.join(" · ")}${extras ? ", plus sides and drinks" : ""}`
+                : extras
+                  ? "Sides and drinks only for now"
+                  : "Everything is sold out for now"}
           </p>
         )}
       </section>

@@ -12,6 +12,7 @@ import { Navigate, useNavigate } from "react-router";
 import { ApiError, api } from "../../lib/api";
 import { useMenuToday } from "../../lib/menu";
 import { BackLink, Button, Chip } from "../../ui";
+import { FoodImage } from "../../ui/food/FoodImage";
 import { useStudent } from "./StudentContext";
 
 /**
@@ -77,7 +78,18 @@ export function S4Review() {
         {!menu && <p className="text-muted">Loading…</p>}
         {items.map((i) => (
           <div key={i.id} className="flex items-center justify-between gap-3">
-            <span className={isAvailable(i) ? "" : "text-muted line-through"}>{i.name}</span>
+            <span className="flex min-w-0 items-center gap-3">
+              <FoodImage
+                id={i.id}
+                name={i.name}
+                category={i.category}
+                imageUrl={i.imageUrl}
+                className={`size-10 ${isAvailable(i) ? "" : "opacity-50 grayscale"}`}
+              />
+              <span className={`truncate ${isAvailable(i) ? "" : "text-muted line-through"}`}>
+                {i.name}
+              </span>
+            </span>
             {isAvailable(i) ? (
               <span>{formatGhs(i.pricePesewas)}</span>
             ) : (

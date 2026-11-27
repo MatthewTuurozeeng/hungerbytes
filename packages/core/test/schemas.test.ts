@@ -8,6 +8,7 @@ import {
   StockActionBody,
   ChargeBody,
   FindByPinQuery,
+  KitchenDishBody,
   WalkupBody,
 } from "../src";
 
@@ -67,5 +68,40 @@ describe("counter schemas", () => {
     expect(FindByPinQuery.safeParse({ typedAt: "2026-11-26T12:00:00.000Z" }).success).toBe(true);
     expect(FindByPinQuery.safeParse({ typedAt: "noon" }).success).toBe(false);
     expect(FindByPinQuery.parse({})).toEqual({});
+  });
+});
+
+describe("kitchen dish", () => {
+  it("needs a name, a section and a price; description is optional", () => {
+    expect(
+      KitchenDishBody.parse({
+        name: " Waakye ",
+        category: "main",
+        pricePesewas: 1800,
+        startingPortions: 25,
+      }),
+    ).toEqual({
+      name: "Waakye",
+      description: "",
+      category: "main",
+      pricePesewas: 1800,
+      startingPortions: 25,
+    });
+    expect(
+      KitchenDishBody.safeParse({
+        name: "X",
+        category: "main",
+        pricePesewas: 100,
+        startingPortions: 1,
+      }).success,
+    ).toBe(false);
+    expect(
+      KitchenDishBody.safeParse({
+        name: "Tea",
+        category: "hot",
+        pricePesewas: 100,
+        startingPortions: 1,
+      }).success,
+    ).toBe(false);
   });
 });

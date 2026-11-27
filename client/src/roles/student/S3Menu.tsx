@@ -10,6 +10,7 @@ import {
 import { useNavigate } from "react-router";
 import { useMenuToday } from "../../lib/menu";
 import { BackLink, Button, Chip, DishRow } from "../../ui";
+import { MenuSections } from "./MenuSections";
 import { useStudent } from "./StudentContext";
 
 export const itemsLabel = (n: number) => `${n} item${n === 1 ? "" : "s"}`;
@@ -68,41 +69,47 @@ export function S3Menu() {
       )}
       {menu?.items.length === 0 && <p className="text-muted">No menu yet today.</p>}
 
-      <ul className="flex flex-col gap-3" aria-label="Dishes">
-        {menu?.items.map((item) => {
+      <MenuSections
+        items={menu?.items ?? []}
+        row={(item) => {
           const state = stateOf(item);
           return (
-            <li key={item.id}>
-              <DishRow
-                name={item.name}
-                pricePesewas={item.pricePesewas}
-                state={state}
-                note={
-                  state === "remove"
-                    ? "Just sold out"
-                    : isLow(item) && state !== "unaffordable"
-                      ? `Only ${item.left} left`
-                      : undefined
-                }
-                onAction={() => toggle(item.id)}
-              />
-            </li>
+            <DishRow
+              id={item.id}
+              category={item.category}
+              description={item.description}
+              imageUrl={item.imageUrl}
+              name={item.name}
+              pricePesewas={item.pricePesewas}
+              state={state}
+              note={
+                state === "remove"
+                  ? "Just sold out"
+                  : isLow(item) && state !== "unaffordable"
+                    ? `Only ${item.left} left`
+                    : undefined
+              }
+              onAction={() => toggle(item.id)}
+            />
           );
-        })}
-      </ul>
+        }}
+      />
 
       <div className="flex-1" />
-      {hasOrder ? (
-        <Button full onClick={() => navigate("/order")}>
-          View my order
-        </Button>
-      ) : (
-        cartItems.length > 0 && (
-          <Button full onClick={() => navigate("/review")}>
-            {itemsLabel(cartItems.length)} · {formatGhs(cartTotal(cartItems))} · Review →
+      {/* Kept in view at the bottom while scrolling a long menu. */}
+      <div className="sticky bottom-0 -mx-5 bg-gradient-to-t from-app from-60% to-transparent px-5 pt-6 pb-1">
+        {hasOrder ? (
+          <Button full onClick={() => navigate("/order")}>
+            View my order
           </Button>
-        )
-      )}
+        ) : (
+          cartItems.length > 0 && (
+            <Button full onClick={() => navigate("/review")}>
+              {itemsLabel(cartItems.length)} · {formatGhs(cartTotal(cartItems))} · Review →
+            </Button>
+          )
+        )}
+      </div>
     </main>
   );
 }

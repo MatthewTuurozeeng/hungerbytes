@@ -29,15 +29,15 @@ const k1 = async (id: string) => {
 };
 
 describe("PATCH /api/orders/current", () => {
-  it("Ama swaps chicken for fish: same PIN, ticket and place; chicken +1, fish −1", async () => {
+  it("Ama swaps chicken for fufu: same PIN, ticket and place; chicken +1, fufu −1", async () => {
     // Kofi orders first, so Ama has someone ahead of her.
     await confirm("kofi", ["egg"]);
     const before = await confirm("ama", ["chicken", "egg"]);
     expect(await k1("chicken")).toBe(29);
-    expect(await k1("fish")).toBe(30);
+    expect(await k1("fufu")).toBe(30);
 
     const live = await connect("ama");
-    const res = await edit("ama", ["fish", "egg"]);
+    const res = await edit("ama", ["fufu", "egg"]);
     expect(res.status).toBe(200);
     const { order: after } = (await res.json()) as { order: CurrentOrder };
 
@@ -46,11 +46,11 @@ describe("PATCH /api/orders/current", () => {
     expect(after.ahead).toBe(before.ahead);
     expect(after.ahead).toBe(1);
     expect(after.confirmedAt).toBe(before.confirmedAt);
-    expect(after.items.map((i) => i.itemId)).toEqual(["fish", "egg"]);
+    expect(after.items.map((i) => i.itemId)).toEqual(["fufu", "egg"]);
     expect(after.totalPesewas).toBe(2500);
 
     expect(await k1("chicken")).toBe(30);
-    expect(await k1("fish")).toBe(29);
+    expect(await k1("fufu")).toBe(29);
     expect(await k1("egg")).toBe(28); // Kofi's and Ama's, untouched by the edit
 
     const items = await env.DB.prepare(
@@ -58,14 +58,14 @@ describe("PATCH /api/orders/current", () => {
     )
       .bind(after.id)
       .all();
-    expect(items.results.map((r) => r.id)).toEqual(["egg", "fish"]);
+    expect(items.results.map((r) => r.id)).toEqual(["egg", "fufu"]);
     const row = await env.DB.prepare("SELECT total_pesewas AS t FROM orders WHERE id = ?")
       .bind(after.id)
       .first();
     expect(row).toEqual({ t: 2500 });
 
     await live.next(
-      (m) => m.t === "stock" && m.items.some((i) => i.id === "fish" && i.left === 29),
+      (m) => m.t === "stock" && m.items.some((i) => i.id === "fufu" && i.left === 29),
     );
     await live.next((m) => m.t === "order");
     live.ws.close();
@@ -79,25 +79,25 @@ describe("PATCH /api/orders/current", () => {
     expect(order.items).toEqual([{ itemId: "egg", name: "Boiled egg", pricePesewas: 500 }]);
     await env.DB.prepare("UPDATE menu_items SET price_pesewas = 500 WHERE id = 'egg'").run();
     await getHallmark(env).reload();
-    expect(await k1("fish")).toBe(30);
+    expect(await k1("fufu")).toBe(30);
   });
 
   it("refuses what the balance cannot cover, and changes nothing", async () => {
-    const res = await edit("ama", ["fish", "chicken"]); // GH₵ 35 with GH₵ 30
+    const res = await edit("ama", ["fufu", "chicken"]); // GH₵ 35 with GH₵ 30
     expect(res.status).toBe(409);
     expect(await res.json()).toEqual({ error: "not_enough_balance", balancePesewas: 3000 });
-    expect(await k1("fish")).toBe(30);
+    expect(await k1("fufu")).toBe(30);
   });
 
   it("refuses a sold-out dish, and keeps the order as it was", async () => {
-    await send("akos", "POST", "/kitchen/stock/waakye", { action: "soldOut" });
-    const res = await edit("ama", ["waakye"]);
+    await send("akos", "POST", "/kitchen/stock/redred", { action: "soldOut" });
+    const res = await edit("ama", ["redred"]);
     expect(res.status).toBe(409);
-    expect(await res.json()).toMatchObject({ error: "sold_out", itemId: "waakye" });
+    expect(await res.json()).toMatchObject({ error: "sold_out", itemId: "redred" });
     const current = await send("ama", "GET", "/orders/current");
     const { order } = (await current.json()) as { order: CurrentOrder };
     expect(order.items.map((i) => i.itemId)).toEqual(["egg"]);
-    await send("akos", "POST", "/kitchen/stock/waakye", { action: "undo" });
+    await send("akos", "POST", "/kitchen/stock/redred", { action: "undo" });
   });
 
   it("rejects bad edits", async () => {

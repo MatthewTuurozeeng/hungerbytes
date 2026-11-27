@@ -14,6 +14,7 @@ import { Navigate, useNavigate } from "react-router";
 import { ApiError, api } from "../../lib/api";
 import { useMenuToday } from "../../lib/menu";
 import { BackLink, Button, Chip, DishRow } from "../../ui";
+import { MenuSections } from "./MenuSections";
 import { useStudent } from "./StudentContext";
 
 /**
@@ -111,22 +112,25 @@ export function S6Edit() {
           Loading…
         </p>
       )}
-      <ul className="flex flex-col gap-3" aria-label="Dishes">
-        {menu?.items.map((item) => {
+      <MenuSections
+        items={menu?.items ?? []}
+        row={(item) => {
           const state = stateOf(item);
           return (
-            <li key={item.id}>
-              <DishRow
-                name={item.name}
-                pricePesewas={original.includes(item.id) ? priceOf(item.id) : item.pricePesewas}
-                state={state}
-                note={state === "remove" ? "Just sold out" : undefined}
-                onAction={() => toggle(item.id)}
-              />
-            </li>
+            <DishRow
+              id={item.id}
+              category={item.category}
+              description={item.description}
+              imageUrl={item.imageUrl}
+              name={item.name}
+              pricePesewas={original.includes(item.id) ? priceOf(item.id) : item.pricePesewas}
+              state={state}
+              note={state === "remove" ? "Just sold out" : undefined}
+              onAction={() => toggle(item.id)}
+            />
           );
-        })}
-      </ul>
+        }}
+      />
 
       <section className="card flex flex-col gap-2" aria-label="New total">
         <div className="flex justify-between">

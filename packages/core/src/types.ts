@@ -22,6 +22,10 @@ export type IsoTime = string;
 
 export type ItemId = string;
 
+/** Menu sections: Food, Sides & extras, Drinks. */
+export const MENU_CATEGORIES = ["main", "side", "drink"] as const;
+export type MenuCategory = (typeof MENU_CATEGORIES)[number];
+
 export interface MenuItem {
   id: ItemId;
   name: string;
@@ -77,6 +81,10 @@ export type Result<T, E extends string = string> =
 export interface MenuTodayItem extends MenuItem {
   left: number;
   soldOut: boolean;
+  category: MenuCategory;
+  description: string;
+  /** The kitchen's photo, or null: the app then draws an illustration. */
+  imageUrl: string | null;
 }
 
 /** GET /menu/today. `counter` is the wait for someone ordering now (S2). */
@@ -89,6 +97,9 @@ export interface MenuToday {
 export interface KitchenItem {
   id: ItemId;
   name: string;
+  category: MenuCategory;
+  pricePesewas: Pesewas;
+  imageUrl: string | null;
   left: number;
   soldOut: boolean;
   /** The kitchen's last change to this item can be undone. */

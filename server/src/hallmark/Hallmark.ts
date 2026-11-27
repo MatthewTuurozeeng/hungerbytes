@@ -48,11 +48,13 @@ import {
   type ConfirmError,
   type CounterError,
   type CurrentOrder,
+  type KitchenDishBody,
   type KitchenError,
   type KitchenItem,
   type KitchenUndo,
   type Live,
   type LiveAudience,
+  type MenuCategory,
   type MenuToday,
   type OrderItem,
   type Role,
@@ -97,6 +99,15 @@ const UNDO_KEY = "kitchenUndo";
 interface UndoStore {
   date: string;
   byItem: Record<string, KitchenUndo>;
+}
+
+interface MenuEntry {
+  name: string;
+  pricePesewas: number;
+  category: MenuCategory;
+  description: string;
+  imageVersion: number;
+  sort: number;
 }
 
 export type ConfirmResult =
@@ -145,7 +156,7 @@ export class Hallmark extends DurableObject<Env> {
   private mealPlan: SimulatedMealPlan;
   private date = "";
   private stock = new Map<string, StockEntry>();
-  private menu = new Map<string, { name: string; pricePesewas: number }>();
+  private menu = new Map<string, MenuEntry>();
   private openOrders = new Map<string, OpenOrder>();
   private settings: Settings = DEFAULT_SETTINGS;
   /** When today's orders were charged, for the measured service time. */
@@ -179,6 +190,10 @@ export class Hallmark extends DurableObject<Env> {
         soldOut: schema.dailyStock.soldOut,
         name: schema.menuItems.name,
         pricePesewas: schema.menuItems.pricePesewas,
+        category: schema.menuItems.category,
+        description: schema.menuItems.description,
+        imageVersion: schema.menuItems.imageVersion,
+        sort: schema.menuItems.sort,
       })
       .from(schema.dailyStock)
       .innerJoin(schema.menuItems, eq(schema.menuItems.id, schema.dailyStock.itemId))
@@ -212,7 +227,17 @@ export class Hallmark extends DurableObject<Env> {
       stockRows.map((s) => [s.id, { id: s.id, left: s.left, soldOut: s.soldOut }]),
     );
     this.menu = new Map(
-      stockRows.map((s) => [s.id, { name: s.name, pricePesewas: s.pricePesewas }]),
+      stockRows.map((s) => [
+        s.id,
+        {
+          name: s.name,
+          pricePesewas: s.pricePesewas,
+          category: s.category,
+          description: s.description,
+          imageVersion: s.imageVersion,
+          sort: s.sort,
+        },
+      ]),
     );
     this.chargeTimes = todaysOrders.flatMap((o) => (o.paidAt ? [o.paidAt] : []));
     this.usedPins = new Set(todaysOrders.map((o) => o.pin));
@@ -362,7 +387,17 @@ export class Hallmark extends DurableObject<Env> {
   async menuToday(): Promise<MenuToday> {
     await this.ensureToday();
     return {
-      items: [...this.stock.values()].map((s) => ({ ...s, ...this.menu.get(s.id)! })),
+      items: [...this.stock.values()].map((s) => {
+        const { name, pricePesewas, category, description, imageVersion } = this.menu.get(s.id)!;
+        return {
+          ...s,
+          name,
+          pricePesewas,
+          category,
+          description,
+          imageUrl: imageUrl(s.id, imageVersion),
+        };
+      }),
       counter: { ...this.waitNow(), queueTriggerMinutes: this.settings.queueTriggerMinutes },
     };
   }
@@ -379,6 +414,9 @@ export class Hallmark extends DurableObject<Env> {
     return [...this.stock.values()].map((s) => ({
       id: s.id,
       name: this.menu.get(s.id)!.name,
+      category: this.menu.get(s.id)!.category,
+      pricePesewas: this.menu.get(s.id)!.pricePesewas,
+      imageUrl: imageUrl(s.id, this.menu.get(s.id)!.imageVersion),
       left: s.left,
       soldOut: s.soldOut,
       canUndo: s.soldOut || undo[s.id]?.kind === "count",
@@ -786,6 +824,72 @@ export class Hallmark extends DurableObject<Env> {
     };
   }
 
+  // ---- Kitchen adds dishes and photos ---------------------------------------
+
+  /**
+   * Add a dish or drink to the menu (K1). It goes on sale today with the given
+   * portions, and every screen loads the menu again.
+   */
+  async addDish(body: KitchenDishBody): Promise<{ id: string; items: KitchenItem[] }> {
+    return this.exclusive(async () => {
+      await this.ensureToday();
+      const id = newDishId(body.name, new Set(this.menu.keys()));
+      const sort =
+        Math.max(
+          -1,
+          ...[...this.menu.values()].filter((m) => m.category === body.category).map((m) => m.sort),
+        ) + 1;
+      await this.db.batch([
+        this.db.insert(schema.menuItems).values({
+          id,
+          name: body.name,
+          description: body.description,
+          category: body.category,
+          pricePesewas: body.pricePesewas,
+          startingPortions: body.startingPortions,
+          sort: sort === 0 ? SECTION_SORT[body.category] : sort,
+        }),
+        this.db.insert(schema.dailyStock).values({
+          date: this.date,
+          itemId: id,
+          portionsLeft: body.startingPortions,
+          soldOut: false,
+        }),
+      ]);
+      // Reload so the new dish takes its place in menu order.
+      await this.loadDay(this.date);
+      await this.broadcast("all", { t: "menu" });
+      await this.broadcast("all", this.stockMessage());
+      return { id, items: await this.kitchenStock() };
+    });
+  }
+
+  /** Save a new photo of a dish; every screen loads the menu again to show it. */
+  async setPhoto(itemId: string, contentType: string, base64: string): Promise<boolean> {
+    return this.exclusive(async () => {
+      await this.ensureToday();
+      const entry = this.menu.get(itemId);
+      if (!entry) return false;
+      const now = new Date().toISOString();
+      await this.db.batch([
+        this.db
+          .insert(schema.menuImages)
+          .values({ itemId, contentType, data: base64, updatedAt: now })
+          .onConflictDoUpdate({
+            target: schema.menuImages.itemId,
+            set: { contentType, data: base64, updatedAt: now },
+          }),
+        this.db
+          .update(schema.menuItems)
+          .set({ imageVersion: entry.imageVersion + 1 })
+          .where(eq(schema.menuItems.id, itemId)),
+      ]);
+      entry.imageVersion++;
+      await this.broadcast("all", { t: "menu" });
+      return true;
+    });
+  }
+
   // ---- Virtual queue (F9) ---------------------------------------------------
 
   /** The wait for someone ordering now: everyone open is ahead of them. */
@@ -846,6 +950,28 @@ export class Hallmark extends DurableObject<Env> {
       called: open.filter((o) => o.status === "CALLED").length,
     };
   }
+}
+
+/** The URL of a dish's photo; the version makes a new photo a new URL, so caches never serve the old one. */
+function imageUrl(id: string, version: number): string | null {
+  return version > 0 ? `/api/images/menu/${id}?v=${version}` : null;
+}
+
+/** Where a new section starts in menu order (matches the seed). */
+const SECTION_SORT: Record<MenuCategory, number> = { main: 0, side: 20, drink: 40 };
+
+/** "Kelewele & groundnuts" → "kelewele_groundnuts", made unique among `taken`. */
+export function newDishId(name: string, taken: ReadonlySet<string>): string {
+  const base =
+    name
+      .toLowerCase()
+      .normalize("NFKD")
+      .replace(/[^a-z0-9]+/g, "_")
+      .replace(/^_+|_+$/g, "")
+      .slice(0, 40) || "dish";
+  let id = base;
+  for (let n = 2; taken.has(id); n++) id = `${base}_${n}`;
+  return id;
 }
 
 /** Settings rows (text values) over the defaults. Unknown keys and bad numbers are ignored. */

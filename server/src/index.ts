@@ -6,6 +6,7 @@ import { admin } from "./routes/admin";
 import { auth } from "./routes/auth";
 import { counter } from "./routes/counter";
 import { health } from "./routes/health";
+import { images } from "./routes/images";
 import { kitchen } from "./routes/kitchen";
 import { live } from "./routes/live";
 import { me } from "./routes/me";
@@ -27,6 +28,7 @@ app.use("/orders/*", requireRole("student"));
 app.use("/menu/*", requireRole("student", "counter"));
 
 app.route("/health", health);
+app.route("/images", images);
 app.route("/auth", auth);
 app.route("/live", live);
 app.route("/admin", admin);
