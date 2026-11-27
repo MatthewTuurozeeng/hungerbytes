@@ -83,7 +83,7 @@ describe("POST /auth/login", () => {
     // Other accounts are not affected.
     expect((await login("ben")).res.status).toBe(200);
     // Clean up so later tests can use akos.
-    await env.DB.prepare("DELETE FROM login_attempts WHERE username = 'akos'").run();
+    await env.DB.prepare("DELETE FROM login_attempts WHERE username = 'user:u_akos'").run();
   });
 
   it("a correct login clears earlier failures", async () => {

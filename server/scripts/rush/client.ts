@@ -4,6 +4,8 @@
  */
 import type { Live } from "@hungerbytes/core";
 
+const REQUEST_TIMEOUT_MS = 20_000;
+
 export class Api {
   constructor(
     readonly base: string,
@@ -36,6 +38,10 @@ export class Api {
         ...(body === undefined ? {} : { "content-type": "application/json" }),
       },
       body: body === undefined ? undefined : JSON.stringify(body),
+      // A server that stops answering fails the rush instead of hanging it.
+      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+    }).catch((e: unknown) => {
+      throw new Error(`${method} ${path}: the app did not answer (${(e as Error).message})`);
     });
     const text = await res.text();
     let parsed: unknown;

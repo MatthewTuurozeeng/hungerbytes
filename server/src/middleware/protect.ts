@@ -1,0 +1,62 @@
+import { bodyLimit } from "hono/body-limit";
+import { createMiddleware } from "hono/factory";
+import { secureHeaders } from "hono/secure-headers";
+import type { AppEnv } from "../env";
+
+/**
+ * Browser-facing protections for every API answer (security review):
+ * no sniffing, no framing, no referrer to other sites, HTTPS only. Static
+ * files get the same, plus a Content-Security-Policy, from client/public/_headers.
+ */
+export const apiHeaders = () => {
+  const secure = secureHeaders({
+    xFrameOptions: "DENY",
+    referrerPolicy: "strict-origin-when-cross-origin",
+    crossOriginResourcePolicy: "same-origin",
+    strictTransportSecurity: "max-age=31536000; includeSubDomains",
+    // JSON and images only: nothing here should ever run or be embedded.
+    contentSecurityPolicy: { defaultSrc: ["'none'"], frameAncestors: ["'none'"] },
+  });
+  return createMiddleware<AppEnv>(async (c, next) => {
+    // The live socket's 101 answer comes from Hallmark and can't be changed
+    // (it carries no page or data, so it needs none of these).
+    if (c.req.header("Upgrade")?.toLowerCase() === "websocket") return next();
+    return secure(c, next);
+  });
+};
+
+/**
+ * Only the app's own pages may change anything or open the live socket. A
+ * browser always says which page sent a request (Origin); one from another
+ * site is refused, even though SameSite cookies already keep it signed out.
+ * Requests with no Origin (curl, the rush, tests) still need a session.
+ */
+export const sameOrigin = () =>
+  createMiddleware<AppEnv>(async (c, next) => {
+    const changes = !["GET", "HEAD", "OPTIONS"].includes(c.req.method);
+    const upgrade = c.req.header("Upgrade")?.toLowerCase() === "websocket";
+    const origin = c.req.header("Origin");
+    if ((changes || upgrade) && origin !== undefined && !fromHere(origin, c.req.url)) {
+      return c.json({ error: "bad_origin" }, 403);
+    }
+    await next();
+  });
+
+/** The page that sent the request is on this site (a sandboxed frame or file says "null"). */
+function fromHere(origin: string, url: string): boolean {
+  try {
+    return origin !== "null" && new URL(origin).host === new URL(url).host;
+  } catch {
+    return false;
+  }
+}
+
+/** Dish photos (multipart) up to 1 MB; every other body is small JSON. */
+export const PHOTO_BODY_LIMIT = 1024 * 1024;
+export const JSON_BODY_LIMIT = 32 * 1024;
+
+export const limitBody = (maxSize: number) =>
+  bodyLimit({
+    maxSize,
+    onError: (c) => c.json({ error: "too_large" }, 413),
+  });

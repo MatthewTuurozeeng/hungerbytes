@@ -1,6 +1,13 @@
 import { Hono } from "hono";
 import type { AppEnv } from "./env";
 import { getHallmark } from "./hallmark/Hallmark";
+import {
+  JSON_BODY_LIMIT,
+  PHOTO_BODY_LIMIT,
+  apiHeaders,
+  limitBody,
+  sameOrigin,
+} from "./middleware/protect";
 import { requireRole } from "./middleware/requireRole";
 import { session } from "./middleware/session";
 import { admin } from "./routes/admin";
@@ -17,6 +24,16 @@ import { push } from "./routes/push";
 
 const app = new Hono<AppEnv>().basePath("/api");
 
+app.use("*", apiHeaders());
+app.use("*", sameOrigin());
+// Photos are the only big bodies; everything else is a few hundred bytes of JSON.
+app.use("/kitchen/menu", limitBody(PHOTO_BODY_LIMIT));
+app.use("/kitchen/menu/*", limitBody(PHOTO_BODY_LIMIT));
+app.use("/admin/menu", limitBody(PHOTO_BODY_LIMIT));
+app.use("*", async (c, next) => {
+  const photo = /^\/api\/(kitchen|admin)\/menu($|\/)/.test(c.req.path);
+  return photo ? next() : limitBody(JSON_BODY_LIMIT)(c, next);
+});
 app.use("*", session());
 
 // Every staff area is guarded as a whole, so a route added later under it

@@ -29,6 +29,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { hashPassword } from "../../src/auth/password";
+import { strongPassword } from "../passwords";
 import {
   fmtSec,
   noDoubleCharge,
@@ -59,7 +60,8 @@ if (!LOCAL && !flag("remote")) {
 const FAST = flag("fast");
 const SCALE = FAST ? 0.1 : 1;
 const STUDENTS = Number(option("students", "40"));
-const PASSWORD = "rush-demo-1234";
+/** New for every run and never stored: nobody else can sign in as a rush student. */
+const PASSWORD = strongPassword();
 const STAFF_PASSWORD = process.env.HB_STAFF_PASSWORD ?? "demo1234";
 const BALANCE = 5000;
 
@@ -101,7 +103,7 @@ async function prepareStudents() {
      ON CONFLICT (id) DO UPDATE SET password_hash = excluded.password_hash, salt = excluded.salt;`,
     `INSERT INTO meal_plan_accounts (user_id, balance_pesewas) VALUES ('u_${u}', ${BALANCE})
      ON CONFLICT (user_id) DO UPDATE SET balance_pesewas = ${BALANCE};`,
-    `DELETE FROM login_attempts WHERE username = '${u}';`,
+    `DELETE FROM login_attempts WHERE username = 'user:u_${u}';`,
   ]);
   const serverDir = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
   const file = join(serverDir, ".wrangler", "rush.sql");
@@ -381,6 +383,7 @@ async function main() {
 }
 
 main().catch((e: unknown) => {
-  console.error(e instanceof Error ? e.message : e);
-  process.exitCode = 1;
+  console.error(`\n✗ Rush stopped: ${e instanceof Error ? e.message : String(e)}`);
+  // Open sockets and timers would keep Node running: stop now.
+  process.exit(1);
 });

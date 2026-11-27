@@ -19,21 +19,24 @@ export const auth = new Hono<AppEnv>()
     const db = c.get("db");
     const now = new Date();
 
-    const [attempts] = await db
-      .select()
-      .from(schema.loginAttempts)
-      .where(eq(schema.loginAttempts.username, login));
-    if (attempts?.lockedUntil && attempts.lockedUntil > now.toISOString()) {
-      const retryAfterSec = Math.ceil((Date.parse(attempts.lockedUntil) - now.getTime()) / 1000);
-      return c.json({ error: "too_many_attempts", retryAfterSec }, 429);
-    }
-
     // Students can type their student ID or their username; staff use their username.
     const [user] = await db
       .select()
       .from(schema.users)
       .where(or(eq(schema.users.username, login), eq(schema.users.studentId, login)))
       .limit(1);
+
+    // Tries are counted per account, so typing the student ID and the username
+    // in turn doesn't double the guesses. Unknown names are counted as typed.
+    const lockKey = user ? `user:${user.id}` : login;
+    const [attempts] = await db
+      .select()
+      .from(schema.loginAttempts)
+      .where(eq(schema.loginAttempts.username, lockKey));
+    if (attempts?.lockedUntil && attempts.lockedUntil > now.toISOString()) {
+      const retryAfterSec = Math.ceil((Date.parse(attempts.lockedUntil) - now.getTime()) / 1000);
+      return c.json({ error: "too_many_attempts", retryAfterSec }, 429);
+    }
 
     const ok = user ? await verifyPassword(password, user) : await verifyDummy(password);
 
@@ -45,7 +48,7 @@ export const auth = new Hono<AppEnv>()
         : null;
       await db
         .insert(schema.loginAttempts)
-        .values({ username: login, failures, lockedUntil })
+        .values({ username: lockKey, failures, lockedUntil })
         .onConflictDoUpdate({
           target: schema.loginAttempts.username,
           set: { failures, lockedUntil },
@@ -56,7 +59,7 @@ export const auth = new Hono<AppEnv>()
       return c.json({ error: "wrong_credentials", attemptsLeft: MAX_FAILURES - failures }, 401);
     }
 
-    await db.delete(schema.loginAttempts).where(eq(schema.loginAttempts.username, login));
+    await db.delete(schema.loginAttempts).where(eq(schema.loginAttempts.username, lockKey));
 
     if (needsRehash(user.passwordHash)) {
       const fresh = await hashPassword(password);

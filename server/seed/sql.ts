@@ -20,12 +20,16 @@ function insert(table: string, row: Record<string, string | number | boolean | n
  * and never overwrites balances, stock or settings changed since.
  *
  * @param today Accra date for today's stock, "YYYY-MM-DD".
+ * @param password Every demo account's password: "demo1234" locally; never that in production.
  */
-export async function buildSeedSql(today: string): Promise<string[]> {
+export async function buildSeedSql(
+  today: string,
+  password: string = DEMO_PASSWORD,
+): Promise<string[]> {
   const out: string[] = [];
 
   for (const u of DEMO_USERS) {
-    const { passwordHash, salt } = await hashPassword(DEMO_PASSWORD);
+    const { passwordHash, salt } = await hashPassword(password);
     out.push(
       insert("users", {
         id: u.id,

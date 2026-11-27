@@ -314,7 +314,9 @@ npm run dev
 
 `npm run dev` runs Vite for the app and `wrangler dev` for the API, with Vite proxying `/api` to Wrangler. Open http://localhost:5173.
 
-**Demo accounts (seed data)**
+**Demo accounts (local seed data only)**
+
+On your machine every demo account's password is `demo1234`. The deployed app never uses it: `db:seed:remote` gives its accounts a random password (see section 12).
 
 | Username | Password | Role | Balance |
 |---|---|---|---|
@@ -638,9 +640,8 @@ npm run vapid -w server                     # once: makes the push keys in serve
 wrangler secret put VAPID_PUBLIC_KEY        # once each: paste from server/.dev.vars
 wrangler secret put VAPID_PRIVATE_KEY
 wrangler secret put VAPID_SUBJECT           # the team's mailto: or https: contact
-wrangler secret put SESSION_SECRET          # once
 npm run db:migrate:remote -w server
-npm run db:seed:remote -w server            # demo data
+npm run db:seed:remote -w server            # demo data; prints the accounts' new random password once
 npm run deploy                              # builds client, deploys server with assets
 ```
 
@@ -648,7 +649,9 @@ npm run deploy                              # builds client, deploys server with
 - **Branching:** everyone commits and pushes straight to `main`; there are no feature branches. `main` is production, so run `npm run typecheck`, `npm run lint` and `npm test` before pushing, pull first (`git pull --rebase`), and fix CI straight away if it goes red.
 - **Database changes:** only through Drizzle migrations; never edit production tables by hand.
 - **Before a demo:** `npm run backup` (saves `backups/hungerbytes-<date>-<time>.sql`), then `npm run rush -- --url https://hungerbytes.<account>.workers.dev --remote` and check `GET /api/admin/health`. To restore a backup into an empty database: `wrangler d1 execute hungerbytes --remote --file backups/<file>.sql`, then `POST /api/admin/live/reload`.
-- **Rush students:** the rush creates `rush01`…`rush40` (password `rush-demo-1234`) in the database it runs against, each with GH₵ 50.00 at the start of every run. It signs in as `admin` and `ben` with `demo1234`; set `HB_STAFF_PASSWORD` if production staff use another password.
+- **Rush students:** the rush creates `rush01`…`rush40` in the database it runs against, each with GH₵ 50.00 and a new random password at the start of every run (so nobody else can sign in as them). It signs in as `admin` and `ben`: set `HB_STAFF_PASSWORD` to their password on the deployed app.
+- **Passwords:** the deployed app is on the internet and this repository is readable, so no account there may keep `demo1234`. `npm run db:seed:remote -w server` uses `HB_DEMO_PASSWORD` (12+ characters) or makes one up and prints it once. To change passwords later: `npm run set-password -w server -- --remote` (every staff account) or `-- --remote ama ben` (those accounts); each gets a random password, printed once, and is signed out everywhere. Set `HB_NEW_PASSWORD` to choose it instead.
+- **Security in place:** HttpOnly, SameSite=Lax session cookies (only a hash is stored); role checks on every API route; requests that change anything, and the live socket, must come from the app's own pages (Origin check); 32 KB request bodies (1 MB for photos); a 5-try lock per account; security headers on every page and API answer (Content-Security-Policy, no framing, nosniff, HSTS) from `client/public/_headers` and `server/src/middleware/protect.ts`. `server/test/security.test.ts`, `server/test/bad-input.test.ts` and `e2e/tests/security.spec.ts` check them.
 - **Push keys:** keep the same VAPID pair for good; new keys stop every saved alert subscription. Without them the app still works and shows the in-app "come now" alert, but sends no push. `GET /api/admin/live` lists recent pushes and each push service's answer.
 
 **Counter desktop set-up for the demo:** create a Chrome shortcut that opens `/counter` in kiosk mode with silent printing (`--kiosk --kiosk-printing`, Windows). Print one coupon by hand first so Chrome remembers the paper size. On a Mac, use the normal print dialog; it costs one extra key press.
