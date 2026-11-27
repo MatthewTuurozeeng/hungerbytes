@@ -346,7 +346,7 @@ function StockRow({
           <Button
             variant="secondary"
             disabled={item.left === 0}
-            aria-label={`Take one portion off ${item.name}`}
+            aria-label={`Take 1 portion off ${item.name}`}
             onClick={() => onAction({ action: "remove", amount: 1 })}
           >
             −1

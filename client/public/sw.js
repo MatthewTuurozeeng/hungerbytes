@@ -1,4 +1,10 @@
-/* HungerBytes service worker: the "come now" alert (F10).
+/* HungerBytes service worker: the "come now" alert (F10) and the app shell (F14).
+ *
+ * App shell: on install, every file of the build (listed in precache.json)
+ * is cached. Pages then open from the cache when the network is down or
+ * slower than SLOW_MS, so S5 (the PIN) shows even on weak Wi-Fi; the app
+ * keeps the student's order on the phone for that. /api is never cached here.
+ * In development there is no precache.json and requests go straight through.
  *
  * Pushes carry no data. When one arrives we ask the server for the student's
  * order and write the notification from it (fix 3):
@@ -83,6 +89,82 @@ self.addEventListener("notificationclick", (event) => {
   );
 });
 
+// ---- App shell (F14) ---------------------------------------------------------
+
+const SHELL_PREFIX = "hb-shell-";
+/** Wait this long for the network before opening a page from the cache. */
+const SLOW_MS = 3000;
+/** Served from public/, so not in the build's list. */
+const PUBLIC_FILES = [
+  "/manifest.webmanifest",
+  "/favicon.svg",
+  "/icons/icon-192.png",
+  "/icons/icon-512.png",
+  "/icons/apple-touch-icon.png",
+];
+
+async function buildList() {
+  try {
+    const res = await fetch("/precache.json", { cache: "no-store" });
+    if (!res.ok) return null;
+    return await res.json(); // { version, files }
+  } catch {
+    return null;
+  }
+}
+
+async function cacheShell() {
+  const list = await buildList();
+  if (!list) return; // development, or offline: nothing to cache
+  const cache = await caches.open(SHELL_PREFIX + list.version);
+  const files = list.files.filter((f) => f !== "index.html").map((f) => `/${f}`);
+  await cache.addAll(["/", ...files, ...PUBLIC_FILES]);
+}
+
+async function dropOldShells() {
+  const list = await buildList();
+  if (!list) return;
+  const keep = SHELL_PREFIX + list.version;
+  const names = await caches.keys();
+  await Promise.all(
+    names.filter((n) => n.startsWith(SHELL_PREFIX) && n !== keep).map((n) => caches.delete(n)),
+  );
+}
+
+/** A page: the network, unless it fails or is slow and the app shell is cached. */
+async function openPage(request) {
+  const network = fetch(request);
+  network.catch(() => undefined); // a late failure after the cache answered is fine
+  const cached = await caches.match("/");
+  if (!cached) return network;
+  const slow = new Promise((resolve) => setTimeout(() => resolve(null), SLOW_MS));
+  try {
+    const res = await Promise.race([network, slow]);
+    return res ?? cached;
+  } catch {
+    return cached;
+  }
+}
+
+/** Built files never change (their names carry a hash): the cache first. */
+async function openFile(request) {
+  return (await caches.match(request)) ?? fetch(request);
+}
+
+self.addEventListener("fetch", (event) => {
+  const { request } = event;
+  if (request.method !== "GET") return;
+  const url = new URL(request.url);
+  if (url.origin !== self.location.origin || url.pathname.startsWith("/api/")) return;
+  if (url.pathname === "/precache.json") return;
+  event.respondWith(request.mode === "navigate" ? openPage(request) : openFile(request));
+});
+
 // Take over straight away when updated, so a fix to alerts reaches phones at once.
-self.addEventListener("install", () => self.skipWaiting());
-self.addEventListener("activate", (event) => event.waitUntil(self.clients.claim()));
+self.addEventListener("install", (event) => {
+  self.skipWaiting();
+  event.waitUntil(cacheShell());
+});
+self.addEventListener("activate", (event) =>
+  event.waitUntil(dropOldShells().then(() => self.clients.claim())),
+);

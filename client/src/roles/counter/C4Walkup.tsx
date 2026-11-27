@@ -137,6 +137,11 @@ export function C4Walkup({
             </p>
           )}
           {!menu && !menuError && <p className="text-muted">Loading today's menu…</p>}
+          {menu?.items.length === 0 && (
+            <p className="text-muted">
+              No dishes on today's menu yet. The kitchen adds them on K1.
+            </p>
+          )}
           {MENU_CATEGORIES.map((c) => {
             const inSection = items.filter((i) => i.category === c);
             if (inSection.length === 0) return null;
@@ -155,7 +160,6 @@ export function C4Walkup({
                         <button
                           onClick={() => add(i)}
                           disabled={!canAdd(i)}
-                          aria-label={`Add ${i.name}`}
                           aria-keyshortcuts={n <= SHORTCUTS ? String(n) : undefined}
                           className={`relative flex w-full flex-col gap-1 rounded-card border-[1.5px] bg-surface p-2 text-left focus-visible:outline-2 focus-visible:outline-info disabled:opacity-50 ${
                             qty > 0 ? "border-ink" : "border-line"
@@ -176,7 +180,10 @@ export function C4Walkup({
                             </span>
                           </span>
                           {n <= SHORTCUTS && (
-                            <kbd className="absolute left-3 top-3 grid size-6 place-items-center rounded-full bg-ink text-caption font-bold text-on-dark">
+                            <kbd
+                              aria-hidden="true"
+                              className="absolute left-3 top-3 grid size-6 place-items-center rounded-full bg-ink text-caption font-bold text-on-dark"
+                            >
                               {n}
                             </kbd>
                           )}

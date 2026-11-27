@@ -14,7 +14,7 @@ import { useStudent } from "./StudentContext";
  */
 export function S5Order() {
   const navigate = useNavigate();
-  const { order, orderCancelled } = useStudent();
+  const { order, orderCancelled, offline } = useStudent();
   const now = useNow();
   const [cancelling, setCancelling] = useState(false);
 
@@ -41,6 +41,12 @@ export function S5Order() {
         <Chip tone="good">Food held ✓</Chip>
       </header>
       <p className="text-caption text-muted">Show this PIN at the Hallmark counter</p>
+      {offline && (
+        <p role="status" className="rounded-card bg-warn-tint p-3 text-body text-warn">
+          <strong>No connection.</strong> This is your order as saved on this phone. The PIN still
+          works at the counter; your place in the queue updates when you're back online.
+        </p>
+      )}
 
       <section className="card flex flex-col items-center gap-1 py-6" aria-label="Your order PIN">
         <p className="text-caption text-muted">Your order PIN</p>
@@ -72,14 +78,15 @@ export function S5Order() {
       ) : (
         <button
           onClick={() => navigate("/queue")}
-          aria-label={`${order.ahead} ahead of you. See the virtual queue`}
           className="card flex items-center justify-between text-left focus-visible:outline-2 focus-visible:outline-info"
         >
           <span className="text-body font-semibold" aria-live="polite">
             {order.ahead} {order.ahead === 1 ? "person" : "people"} ahead · about{" "}
             {Math.max(1, Math.ceil(order.waitSec / 60))} min
           </span>
-          <span className="font-semibold text-info">Queue →</span>
+          <span className="font-semibold text-info">
+            Queue <span aria-hidden="true">→</span>
+          </span>
         </button>
       )}
 

@@ -6,6 +6,7 @@ import "./ui/theme.css";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { LiveProvider } from "./lib/live";
+import { registerServiceWorker } from "./lib/serviceWorker";
 import { SessionProvider } from "./lib/session";
 import { AppRouter } from "./router";
 
@@ -18,3 +19,5 @@ createRoot(document.getElementById("root")!).render(
     </SessionProvider>
   </StrictMode>,
 );
+
+registerServiceWorker();

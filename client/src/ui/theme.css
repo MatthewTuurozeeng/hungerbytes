@@ -16,7 +16,7 @@
   --color-surface: #ffffff; /* bg/surface */
   --color-disabled: #f1ece3; /* bg/disabled */
   --color-ink: #1e2b26; /* text/primary (also Primary button fill) */
-  --color-muted: #6a7570; /* text/muted */
+  --color-muted: #5f6a65; /* text/muted: 4.5:1 or more on every background (F14) */
   --color-on-dark: #ffffff; /* text/on-dark */
   --color-line: #ece4d6; /* border/default */
   --color-line-strong: #8a8273; /* border/strong */
@@ -62,6 +62,30 @@ body {
   font-size: 15px;
   line-height: 1.25;
   -webkit-font-smoothing: antialiased;
+}
+
+/*
+ * F14: every focusable element shows where keyboard focus is, even one that
+ * forgot its own focus-visible style. Mouse and touch don't trigger it.
+ */
+:focus-visible {
+  outline: 2px solid var(--color-info);
+  outline-offset: 2px;
+}
+
+/*
+ * F14: people who ask for less motion get none: no slides, pulses or fades.
+ * Changes still happen; they just don't move.
+ */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }
 
 /* Shared building blocks, matching the Figma components */

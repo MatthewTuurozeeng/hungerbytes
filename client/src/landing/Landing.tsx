@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { Link } from "react-router";
 import { FoodArt } from "../ui/food/FoodArt";
+import { BrandName } from "../ui/BrandName";
 
 /**
  * The public landing page at "/" for anyone signed out. Signed-in students
@@ -44,7 +45,7 @@ export function Wordmark({ className = "" }: { className?: string }) {
     <span className={`inline-flex items-center gap-2 font-display font-bold ${className}`}>
       <LogoMark />
       <span>
-        Hunger<span className="text-brand">Bytes</span>
+        <BrandName />
       </span>
     </span>
   );
@@ -335,7 +336,10 @@ function HowItWorks() {
                 <span className="grid size-12 place-items-center rounded-[14px] bg-ink text-on-dark">
                   {s.icon}
                 </span>
-                <span className="font-display text-[44px] leading-none font-bold text-line">
+                <span
+                  className="font-display text-[44px] leading-none font-bold text-line-strong"
+                  aria-hidden="true"
+                >
                   0{i + 1}
                 </span>
               </div>

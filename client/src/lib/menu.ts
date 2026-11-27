@@ -19,7 +19,9 @@ export function useMenuToday(): {
 } {
   const [menu, setMenu] = useState<MenuToday | null>(null);
   const [live, setLive] = useState<Record<string, StockItem>>({});
-  const [queue, setQueue] = useState<{ ahead: number; waitSec: number } | null>(null);
+  const [queue, setQueue] = useState<{ ahead: number; waitSec: number; open: boolean } | null>(
+    null,
+  );
   const [error, setError] = useState(false);
 
   const reload = useCallback(() => {
@@ -39,7 +41,7 @@ export function useMenuToday(): {
       setLive(Object.fromEntries(m.items.map((i) => [i.id, i])));
       if (menu && m.items.some((i) => !menu.items.some((x) => x.id === i.id))) reload();
     }
-    if (m.t === "queue") setQueue({ ahead: m.ahead, waitSec: m.waitSec });
+    if (m.t === "queue") setQueue({ ahead: m.ahead, waitSec: m.waitSec, open: m.open });
   });
 
   const merged: MenuToday | null = menu && {

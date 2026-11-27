@@ -44,17 +44,17 @@ test.describe("F12 · walk-up orders", () => {
     const dishes = ben.getByRole("region", { name: "Dishes" });
     const summary = ben.getByRole("complementary", { name: "Summary" });
     await expect(summary).toContainText("Jollof rice ×2");
-    await dishes.getByRole("button", { name: "Add Water 0.5 L" }).click();
+    await dishes.getByRole("button", { name: /^Water 0\.5 L/ }).click();
     await expect(summary).toContainText("Jollof rice ×2");
     await expect(summary).toContainText("Water 0.5 L ×1");
-    await expect(dishes.getByRole("button", { name: "Add Jollof rice" })).toContainText(
+    await expect(dishes.getByRole("button", { name: /^Jollof rice/ })).toContainText(
       `${jollofStart - 2} left`,
     );
 
     // × takes the water off; add a Coca-Cola instead.
     await summary.getByRole("button", { name: "Remove Water 0.5 L" }).click();
     await expect(summary).not.toContainText("Water");
-    await dishes.getByRole("button", { name: "Add Coca-Cola" }).click();
+    await dishes.getByRole("button", { name: /^Coca-Cola/ }).click();
     await expect(summary.getByText("Total")).toBeVisible();
 
     // The toggle: the button names the method.
@@ -108,7 +108,7 @@ test.describe("F12 · walk-up orders", () => {
   }) => {
     const ben = await counter(browser);
     await ben.getByRole("button", { name: "Walk-up order (F2)" }).click();
-    const redred = ben.getByRole("button", { name: "Add Red red" });
+    const redred = ben.getByRole("button", { name: /^Red red/ });
     await expect(redred).toBeEnabled();
 
     const akos = await apiAs("akos");

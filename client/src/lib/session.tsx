@@ -1,6 +1,6 @@
 import type { Role } from "@hungerbytes/core";
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
-import { api } from "./api";
+import { ApiError, api } from "./api";
 
 export interface User {
   id: string;
@@ -27,14 +27,40 @@ export const HOME: Record<Role, string> = {
   admin: "/admin",
 };
 
+/**
+ * The signed-in user, kept on the device (F14): with no connection the app
+ * still opens as them, so a student can see their PIN. The server still
+ * checks the session cookie on every call.
+ */
+const USER_KEY = "hb_user";
+function remembered(): User | null {
+  try {
+    return JSON.parse(localStorage.getItem(USER_KEY) ?? "null") as User | null;
+  } catch {
+    return null;
+  }
+}
+function remember(user: User | null) {
+  if (user) localStorage.setItem(USER_KEY, JSON.stringify(user));
+  else localStorage.removeItem(USER_KEY);
+}
+
 export function SessionProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null | undefined>(undefined);
 
   useEffect(() => {
     api<{ user: User }>("/auth/me")
-      .then((r) => setUser(r.user))
-      // 401 means signed out; any other failure also shows the login page.
-      .catch(() => setUser(null));
+      .then((r) => {
+        remember(r.user);
+        setUser(r.user);
+      })
+      .catch((e: unknown) => {
+        // No connection (not an answer from the server): carry on as the last user.
+        if (!(e instanceof ApiError)) return setUser(remembered());
+        // 401 means signed out; any other answer also shows the login page.
+        remember(null);
+        setUser(null);
+      });
   }, []);
 
   const login = useCallback(async (username: string, password: string) => {
@@ -42,12 +68,18 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       method: "POST",
       body: JSON.stringify({ username, password }),
     });
+    remember(r.user);
     setUser(r.user);
     return r.user;
   }, []);
 
   const logout = useCallback(async () => {
     await api("/auth/logout", { method: "POST" }).catch(() => undefined);
+    remember(null);
+    // Nothing of this user's stays on a shared phone.
+    for (const key of Object.keys(localStorage)) {
+      if (key.startsWith("hb_order:")) localStorage.removeItem(key);
+    }
     setUser(null);
   }, []);
 

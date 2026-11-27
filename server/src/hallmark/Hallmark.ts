@@ -340,6 +340,10 @@ export class Hallmark extends DurableObject<Env> {
 
     // Everyone gets today's stock straight away, so screens are right on (re)connect.
     server.send(JSON.stringify(this.stockMessage()));
+    // The first counter screen to connect opens the counter for students (S2).
+    if (role === "counter" && this.ctx.getWebSockets("role:counter").length === 1) {
+      await this.broadcast(["student"], this.queueMessage());
+    }
 
     return new Response(null, { status: 101, webSocket: client });
   }
@@ -353,6 +357,21 @@ export class Hallmark extends DurableObject<Env> {
     } catch {
       // Already closed.
     }
+    // The last counter screen has gone: students see the counter closed.
+    const info = ws.deserializeAttachment() as SocketInfo | null;
+    if (info?.role === "counter" && !this.counterOpen(ws)) {
+      await this.broadcast(["student"], this.queueMessage());
+    }
+  }
+
+  /** Someone is serving: a counter screen is connected (other than `leaving`). */
+  private counterOpen(leaving?: WebSocket): boolean {
+    return this.ctx.getWebSockets("role:counter").some((ws) => ws !== leaving);
+  }
+
+  /** For students (S2): the wait if they order now, and whether the counter is open. */
+  private queueMessage(): Live {
+    return { t: "queue", ...this.waitNow(), open: this.counterOpen() };
   }
 
   override async webSocketError(): Promise<void> {}
@@ -446,7 +465,11 @@ export class Hallmark extends DurableObject<Env> {
           imageUrl: imageUrl(s.id, imageVersion),
         };
       }),
-      counter: { ...this.waitNow(), queueTriggerMinutes: this.settings.queueTriggerMinutes },
+      counter: {
+        ...this.waitNow(),
+        queueTriggerMinutes: this.settings.queueTriggerMinutes,
+        open: this.counterOpen(),
+      },
     };
   }
 
@@ -1181,7 +1204,7 @@ export class Hallmark extends DurableObject<Env> {
     // The "come now" push, for phones with the app closed (F10). Sent in the
     // background so the counter isn't kept waiting on push services.
     if (called.length) this.ctx.waitUntil(this.pushCalled(called.map((o) => o.userId!)));
-    await this.broadcast(["student"], { t: "queue", ...this.waitNow() });
+    await this.broadcast(["student"], this.queueMessage());
     await this.broadcast(["counter", "kitchen"], this.counterMessage());
     // A new order or a call can bring the earliest deadline forward.
     await this.scheduleExpiry();

@@ -91,7 +91,13 @@ export interface MenuTodayItem extends MenuItem {
 /** GET /menu/today. `counter` is the wait for someone ordering now (S2). */
 export interface MenuToday {
   items: MenuTodayItem[];
-  counter: { ahead: number; waitSec: number; queueTriggerMinutes: number };
+  counter: {
+    ahead: number;
+    waitSec: number;
+    queueTriggerMinutes: number;
+    /** A counter screen is signed in and connected: someone is serving (F14). */
+    open: boolean;
+  };
 }
 
 /** GET /kitchen/stock and POST /kitchen/stock/:itemId (K1). */

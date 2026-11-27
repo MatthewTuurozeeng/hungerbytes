@@ -20,7 +20,7 @@ test.describe("F9 · virtual queue", () => {
 
     const ama = await signedInPage(browser, "ama");
     await ama.goto("/order");
-    await ama.getByRole("button", { name: /6 ahead of you/ }).click();
+    await ama.getByRole("button", { name: /^6 people ahead/ }).click();
     await expect(ama).toHaveURL("/queue");
     const place = ama.getByRole("region", { name: "Your place" });
     await expect(place).toContainText("6");
@@ -67,6 +67,8 @@ test.describe("F9 · virtual queue", () => {
   test("S2 shows the live wait for students who have not ordered", async ({ browser }) => {
     const fillers = addQueueFillers(6);
     await reloadHallmark();
+    // Ben's counter screen is on: the counter is open (F14).
+    await signedInPage(browser, "ben");
     const kofi = await signedInPage(browser, "kofi");
     const counter = kofi.getByRole("region", { name: "Counter" });
     await expect(counter).toContainText("about 3 min"); // 6 × 30 s

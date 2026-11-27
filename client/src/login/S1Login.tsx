@@ -3,6 +3,7 @@ import { Link, useLocation, useNavigate } from "react-router";
 import { ApiError } from "../lib/api";
 import { HOME, useSession } from "../lib/session";
 import { Button } from "../ui";
+import { BrandName } from "../ui/BrandName";
 
 /** S1 · Log in. One page for every role; the account decides where you land. */
 export function S1Login() {
@@ -45,7 +46,7 @@ export function S1Login() {
       </Link>
       <form onSubmit={submit} className="flex flex-col gap-3" noValidate>
         <h1 className="text-center font-display text-[40px] leading-tight font-bold">
-          Hunger<span className="text-brand">Bytes</span>
+          <BrandName />
         </h1>
         <p className="mb-2 text-center text-muted">Order ahead at Hallmark</p>
 

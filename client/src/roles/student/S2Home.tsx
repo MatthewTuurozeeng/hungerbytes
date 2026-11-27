@@ -4,9 +4,11 @@ import { useMenuToday } from "../../lib/menu";
 import { useSession } from "../../lib/session";
 import { Button } from "../../ui";
 import { useStudent } from "./StudentContext";
+import { BrandName } from "../../ui/BrandName";
 
 /** "Counter is busy · about 8 min wait", from the live queue. */
-export function waitLine({ waitSec, queueTriggerMinutes }: MenuToday["counter"]): string {
+export function waitLine({ waitSec, queueTriggerMinutes, open }: MenuToday["counter"]): string {
+  if (!open) return "Counter closed · nobody is serving yet";
   if (waitSec < 60) return "No queue · come straight to the counter";
   const min = Math.ceil(waitSec / 60);
   return waitSec > queueTriggerMinutes * 60
@@ -32,7 +34,7 @@ export function S2Home() {
       {/* No balance chip on S2: the card below shows it (fix 2). */}
       <header>
         <p className="font-display text-bar font-bold">
-          Hunger<span className="text-brand">Bytes</span>
+          <BrandName />
         </p>
       </header>
       <h1 className="font-display text-screen font-bold">Hi, {user?.displayName.split(" ")[0]}</h1>
@@ -81,11 +83,13 @@ export function S2Home() {
           <p className="text-body">
             {!today
               ? "…"
-              : today.length
-                ? `${today.join(" · ")}${extras ? ", plus sides and drinks" : ""}`
-                : extras
-                  ? "Sides and drinks only for now"
-                  : "Everything is sold out for now"}
+              : menu?.items.length === 0
+                ? "No menu yet today. Check back soon."
+                : today.length
+                  ? `${today.join(" · ")}${extras ? ", plus sides and drinks" : ""}`
+                  : extras
+                    ? "Sides and drinks only for now"
+                    : "Everything is sold out for now"}
           </p>
         )}
       </section>

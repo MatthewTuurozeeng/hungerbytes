@@ -125,7 +125,7 @@ export type Live =
   | { t: "called"; pin: string; deadline: IsoTime } // student
   | { t: "stock"; items: { id: ItemId; left: number; soldOut: boolean }[] } // everyone
   | { t: "counter"; waiting: number; called: number } // counter, kitchen
-  | { t: "queue"; ahead: number; waitSec: number } // students: the wait for someone ordering now (S2)
+  | { t: "queue"; ahead: number; waitSec: number; open: boolean } // students: the wait for someone ordering now, and whether the counter is open (S2)
   | { t: "menu" } // everyone: a dish was added or got a new photo; load the menu again
   | { t: "notice"; text: string }; // anyone; also the F4 test trigger
 

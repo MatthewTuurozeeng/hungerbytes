@@ -31,6 +31,11 @@ interface Student {
   notice: Notice | null;
   /** The order was cancelled (here or in another tab): no open order, and say so. */
   orderCancelled(): void;
+  /**
+   * The server couldn't be reached and `order` is the copy kept on this phone
+   * (F14), so S5 still shows the PIN. Its place in the queue may be out of date.
+   */
+  offline: boolean;
 }
 
 export const CANCELLED_NOTICE = "Order cancelled. Nothing was charged.";
@@ -48,6 +53,18 @@ export interface Notice {
 const Ctx = createContext<Student | null>(null);
 
 const cartKey = (userId: string) => `hb_cart:${userId}`;
+/** The open order, kept on the phone for when there's no connection (F14). */
+const orderKey = (userId: string) => `hb_order:${userId}`;
+
+function savedOrder(userId: string): CurrentOrder | null {
+  try {
+    const o = JSON.parse(localStorage.getItem(orderKey(userId)) ?? "null") as CurrentOrder | null;
+    // Only today's, and only while the food is still held.
+    return o && Date.parse(o.deadline) > Date.now() ? o : null;
+  } catch {
+    return null;
+  }
+}
 
 function readCart(userId: string): string[] {
   try {
@@ -68,6 +85,7 @@ export function StudentProvider({ children }: { children: ReactNode }) {
   const [balance, setBalance] = useState<number | null>(null);
   const [order, setOrderState] = useState<CurrentOrder | null | undefined>(undefined);
   const [notice, setNotice] = useState<Notice | null>(null);
+  const [offline, setOffline] = useState(false);
   /** The "come now" alert in the open app, until the student closes it. */
   const [comeNow, setComeNow] = useState<{ pin: string; deadline: string } | null>(null);
   const navigate = useNavigate();
@@ -92,6 +110,12 @@ export function StudentProvider({ children }: { children: ReactNode }) {
     sessionStorage.setItem(cartKey(userId), JSON.stringify(cart));
   }, [userId, cart]);
 
+  // Keep the open order on the phone; forget it once it's paid, cancelled or expired.
+  useEffect(() => {
+    if (order) localStorage.setItem(orderKey(userId), JSON.stringify(order));
+    else if (order === null) localStorage.removeItem(orderKey(userId));
+  }, [userId, order]);
+
   useEffect(() => {
     api<{ balancePesewas: number }>("/me/balance")
       .then((r) => setBalance(r.balancePesewas))
@@ -99,12 +123,18 @@ export function StudentProvider({ children }: { children: ReactNode }) {
     api<{ order: CurrentOrder }>("/orders/current")
       .then((r) => setOrderState(r.order))
       .catch((e: unknown) => {
-        if (!(e instanceof ApiError && e.status === 404)) return;
+        if (!(e instanceof ApiError)) {
+          // No connection: show the order kept on this phone, if any.
+          setOffline(true);
+          setOrderState(savedOrder(userId));
+          return;
+        }
+        if (e.status !== 404) return;
         const { expiredAt } = (e.body ?? {}) as { expiredAt?: string | null };
         if (expiredAt) setNotice({ text: expiredNotice(expiredAt), tone: "warn" });
         setOrderState(null);
       });
-  }, []);
+  }, [userId]);
 
   // Live position and status of the student's own order.
   useLive((m) => {
@@ -114,6 +144,7 @@ export function StudentProvider({ children }: { children: ReactNode }) {
       return;
     }
     if (m.t !== "order") return;
+    setOffline(false);
     // Cancelled (here or in another tab), expired or paid: no open order any more.
     // The cancel reply and this message can come in either order; both say the same.
     if (m.status === "CANCELLED") return orderCancelled();
@@ -136,8 +167,19 @@ export function StudentProvider({ children }: { children: ReactNode }) {
   const clearCart = useCallback(() => setCart([]), []);
 
   const value = useMemo(
-    () => ({ cart, toggle, remove, clearCart, balance, order, setOrder, notice, orderCancelled }),
-    [cart, toggle, remove, clearCart, balance, order, setOrder, notice, orderCancelled],
+    () => ({
+      cart,
+      toggle,
+      remove,
+      clearCart,
+      balance,
+      order,
+      setOrder,
+      notice,
+      orderCancelled,
+      offline,
+    }),
+    [cart, toggle, remove, clearCart, balance, order, setOrder, notice, orderCancelled, offline],
   );
   return (
     <Ctx.Provider value={value}>

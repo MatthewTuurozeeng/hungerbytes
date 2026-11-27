@@ -64,7 +64,7 @@ describe("GET /api/menu/today", () => {
       { id: "paper_bag", name: "Paper bag", category: "takeout", pricePesewas: 200 },
       { id: "plate", name: "Plate", category: "takeout", pricePesewas: 200 },
     ]);
-    expect(body.counter).toEqual({ ahead: 0, waitSec: 0, queueTriggerMinutes: 5 });
+    expect(body.counter).toEqual({ ahead: 0, waitSec: 0, queueTriggerMinutes: 5, open: false });
   });
 
   it("is for students and the counter only", async () => {
@@ -192,6 +192,6 @@ describe("the wait on S2", () => {
     // A fresh instance loads these from D1 (the shared one already has today loaded).
     const fresh = env.HALLMARK.get(env.HALLMARK.newUniqueId());
     const { counter } = await fresh.menuToday();
-    expect(counter).toEqual({ ahead: 2, waitSec: 80, queueTriggerMinutes: 5 });
+    expect(counter).toEqual({ ahead: 2, waitSec: 80, queueTriggerMinutes: 5, open: false });
   });
 });
