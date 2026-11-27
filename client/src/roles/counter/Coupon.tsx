@@ -1,11 +1,13 @@
-import type { ChargeReceipt } from "@hungerbytes/core";
+import { formatGhs, type ChargeReceipt } from "@hungerbytes/core";
 import { clock } from "../../lib/time";
 
 /**
  * The Hallmark coupon. Shown as a preview on C3 and printed on the 80 mm
  * receipt printer: when printing, only `.print-coupon` is visible (theme.css).
+ * A walk-up coupon (F12) says so, with how it was paid: "Walk-up · Cash".
  */
 export function Coupon({ receipt, counter }: { receipt: ChargeReceipt; counter: string }) {
+  const walkup = receipt.paymentMethod !== "meal_plan";
   return (
     <div
       className="print-coupon w-[260px] rounded-[10px] border-2 border-dashed border-line bg-surface p-5"
@@ -15,14 +17,23 @@ export function Coupon({ receipt, counter }: { receipt: ChargeReceipt; counter: 
       <p className="text-caption text-muted">
         #{receipt.ticket} · {clock(receipt.paidAt)} · {counter}
       </p>
+      {walkup && (
+        <p className="mt-1 text-body font-bold">
+          Walk-up · {receipt.paymentMethod === "cash" ? "Cash" : "Mobile money"}
+        </p>
+      )}
       <ul className="mt-1">
         {receipt.items.map((i) => (
           <li key={i.itemId} className="text-body">
-            {i.name} ×1
+            {i.name} ×{i.qty}
           </li>
         ))}
       </ul>
-      <p className="text-caption text-muted">1 portion per item</p>
+      {walkup ? (
+        <p className="text-caption font-semibold">Paid {formatGhs(receipt.totalPesewas)}</p>
+      ) : (
+        <p className="text-caption text-muted">1 portion per item</p>
+      )}
       {receipt.differenceMethod && (
         <p className="mt-1 text-caption font-semibold">
           + {receipt.differenceMethod === "cash" ? "Cash" : "MoMo"} paid

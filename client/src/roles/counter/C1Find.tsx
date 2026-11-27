@@ -28,14 +28,17 @@ const display = (digits: string) =>
 export const maskedId = (id: string | null) => (id ? `ID ••••${id.slice(-4)}` : "No student ID");
 
 /**
- * C1 · PIN entry. Type the 5 digits and press Enter. F3 finds by name.
+ * C1 · PIN entry. Type the 5 digits and press Enter. F2 takes a walk-up order
+ * (C4); F3 finds by name.
  * Errors (C5) appear under the field, which keeps the PIN for retyping.
  */
 export function C1Find({
   onFound,
+  onWalkup,
   error: initialError,
 }: {
   onFound(order: CounterOrder): void;
+  onWalkup(): void;
   error?: FindError | null;
 }) {
   const [digits, setDigits] = useState("");
@@ -49,6 +52,9 @@ export function C1Find({
     if (e.key === "F3") {
       e.preventDefault();
       setSearching((s) => !s);
+    } else if (e.key === "F2") {
+      e.preventDefault();
+      onWalkup();
     }
   });
 
@@ -138,6 +144,9 @@ export function C1Find({
 
       <div className="flex-1" />
       <div className="flex gap-3">
+        <Button variant="secondary" onClick={onWalkup}>
+          Walk-up order (F2)
+        </Button>
         <Button variant="secondary" onClick={() => setSearching((s) => !s)}>
           Find by name (F3)
         </Button>

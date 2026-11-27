@@ -58,6 +58,7 @@ export function C3Paid({
   });
 
   const diff = receipt.differenceMethod;
+  const walkup = receipt.paymentMethod !== "meal_plan";
   return (
     <main className="screen-desk">
       <header className="bar">
@@ -68,7 +69,9 @@ export function C3Paid({
       <div className="flex items-start justify-between gap-6">
         <div className="flex flex-col gap-3">
           <p className="font-display text-number font-bold text-good" role="status">
-            Meal Plan charged {formatGhs(receipt.mealPlanPesewas)}
+            {walkup
+              ? `Paid ${formatGhs(receipt.totalPesewas)} by ${receipt.paymentMethod === "cash" ? "cash" : "mobile money"}`
+              : `Meal Plan charged ${formatGhs(receipt.mealPlanPesewas)}`}
           </p>
           {diff && (
             <p className="text-bar font-semibold">
@@ -76,7 +79,8 @@ export function C3Paid({
             </p>
           )}
           <p className="text-body text-muted">
-            New balance: {formatGhs(receipt.newBalancePesewas)} · {printer}
+            {walkup ? "Walk-up" : `New balance: ${formatGhs(receipt.newBalancePesewas)}`} ·{" "}
+            {printer}
           </p>
           <p className="text-caption text-muted">
             If the coupon didn't come out, check the printer and press F5 to reprint.

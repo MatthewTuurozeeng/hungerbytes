@@ -1,22 +1,28 @@
 import type { ChargeReceipt, CounterOrder } from "@hungerbytes/core";
 import { useState } from "react";
+import { useMenuToday } from "../../lib/menu";
 import { useSession } from "../../lib/session";
 import { C1Find, type FindError } from "./C1Find";
 import { C2Check } from "./C2Check";
 import { C3Paid } from "./C3Paid";
+import { C4Walkup } from "./C4Walkup";
 
 type Screen =
   | { at: "find"; error?: FindError; key: number }
   | { at: "check"; order: CounterOrder }
+  | { at: "walkup" }
   | { at: "paid"; receipt: ChargeReceipt };
 
 /**
  * Counter desktop (C1–C5), keyboard only: PIN → Enter → Enter prints the coupon
- * → Enter for the next order. One flow, so the screens are states, not routes.
+ * → Enter for the next order. F2 on C1 takes a walk-up order (C4), which ends
+ * on the same C3. One flow, so the screens are states, not routes.
  */
 export default function Counter() {
   const { user } = useSession();
   const [screen, setScreen] = useState<Screen>({ at: "find", key: 0 });
+  // Today's menu with live stock, kept here so the walk-up screen (C4) opens ready.
+  const today = useMenuToday();
   // A new key gives C1 a fresh, empty, focused PIN field.
   const fresh = (error?: FindError): Screen => ({ at: "find", error, key: Date.now() });
 
@@ -27,6 +33,15 @@ export default function Counter() {
           key={screen.key}
           error={screen.error}
           onFound={(order) => setScreen({ at: "check", order })}
+          onWalkup={() => setScreen({ at: "walkup" })}
+        />
+      );
+    case "walkup":
+      return (
+        <C4Walkup
+          today={today}
+          onBack={() => setScreen(fresh())}
+          onPaid={(receipt) => setScreen({ at: "paid", receipt })}
         />
       );
     case "check":

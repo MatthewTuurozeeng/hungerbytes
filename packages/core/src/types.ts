@@ -147,7 +147,10 @@ export interface CounterOrder {
 export interface ChargeReceipt {
   orderId: string;
   ticket: number;
-  items: (OrderItem & { name: string })[];
+  /** `qty` is always 1 for Meal Plan orders; walk-ups can buy more (F12). */
+  items: (OrderItem & { name: string; qty: number })[];
+  /** meal_plan for a student's order; cash or momo for a walk-up (C4). */
+  paymentMethod: PaymentMethod;
   totalPesewas: Pesewas;
   /** Taken from the Meal Plan. Less than the total if the difference was paid. */
   mealPlanPesewas: Pesewas;
@@ -167,3 +170,6 @@ export type CounterError =
   | "empty_order"
   | "not_in_order"
   | "no_meal_plan";
+
+/** Why a walk-up order (C4) could not be taken. */
+export type WalkupError = "sold_out" | "unknown_item";

@@ -3,6 +3,7 @@ import {
   FindByPinQuery,
   NameSearchQuery,
   PinParam,
+  WalkupBody,
   type CounterOrder,
 } from "@hungerbytes/core";
 import { and, asc, eq, inArray, sql } from "drizzle-orm";
@@ -146,6 +147,21 @@ export const counter = new Hono<AppEnv>()
       );
     }
     return c.json({ receipt: result.receipt });
+  })
+
+  /**
+   * C4 · walk-up: a visitor pays cash or mobile money. Stock is taken through
+   * Hallmark like any order; it is paid at once and skips the virtual queue.
+   */
+  .post("/walkup", async (c) => {
+    const parsed = WalkupBody.safeParse(await c.req.json().catch(() => null));
+    if (!parsed.success) return c.json({ error: "invalid_request" }, 400);
+    const result = await getHallmark(c.env).walkup(c.get("user")!.id, parsed.data);
+    if (!result.ok) {
+      const { error, itemId, left } = result;
+      return c.json({ error, itemId, left }, error === "sold_out" ? 409 : 400);
+    }
+    return c.json({ receipt: result.receipt }, 201);
   })
 
   /** The coupon went to the printer (C3). */

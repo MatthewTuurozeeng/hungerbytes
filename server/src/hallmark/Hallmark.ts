@@ -67,6 +67,8 @@ import {
   type Settings,
   type Stock,
   type StockActionBody,
+  type WalkupBody,
+  type WalkupError,
 } from "@hungerbytes/core";
 import { DurableObject } from "cloudflare:workers";
 import { and, eq, inArray, sql } from "drizzle-orm";
@@ -158,6 +160,10 @@ export type ChargeResult =
       balancePesewas?: number;
       totalPesewas?: number;
     };
+
+export type WalkupResult =
+  | { ok: true; receipt: ChargeReceipt }
+  | { ok: false; error: WalkupError; itemId: string; left?: number };
 
 export type CancelResult = { ok: true } | { ok: false; error: NoOrderError };
 
@@ -847,12 +853,104 @@ export class Hallmark extends DurableObject<Env> {
       receipt: {
         orderId,
         ticket: order.ticket,
-        items: items.map((i) => ({ ...i, name: this.menu.get(i.itemId)?.name ?? i.itemId })),
+        items: items.map((i) => ({
+          ...i,
+          name: this.menu.get(i.itemId)?.name ?? i.itemId,
+          qty: 1,
+        })),
+        paymentMethod: "meal_plan",
         totalPesewas: total,
         mealPlanPesewas: mealPlanAmount,
         differencePesewas: difference,
         differenceMethod: difference > 0 ? (body.payDifference ?? null) : null,
         newBalancePesewas: balance - mealPlanAmount,
+        paidAt: now,
+      },
+    };
+  }
+
+  // ---- Walk-up orders (F12) ------------------------------------------------
+
+  /**
+   * A visitor or non-Meal Plan customer at the counter (C4), paying cash or
+   * mobile money. Takes stock from the same counts as student orders, and is
+   * paid at once, so it never enters the virtual queue. It still gets a ticket
+   * (for the coupon) and a PIN (every order has one; nobody needs to type it).
+   */
+  async walkup(counterUserId: string, body: WalkupBody): Promise<WalkupResult> {
+    return this.exclusive(() => this.walkupNow(counterUserId, body));
+  }
+
+  private async walkupNow(counterUserId: string, body: WalkupBody): Promise<WalkupResult> {
+    await this.ensureToday();
+    // The same item twice in the list counts as one line with both quantities.
+    const lines = new Map<string, number>();
+    for (const { itemId, qty } of body.items) lines.set(itemId, (lines.get(itemId) ?? 0) + qty);
+
+    const items: { itemId: string; qty: number; pricePesewas: number }[] = [];
+    for (const [itemId, qty] of lines) {
+      const m = this.menu.get(itemId);
+      if (!m) return { ok: false, error: "unknown_item", itemId };
+      items.push({ itemId, qty, pricePesewas: m.pricePesewas });
+    }
+    const portions = items.flatMap((i) => Array<string>(i.qty).fill(i.itemId));
+    const taken = take(Object.fromEntries(this.stock), portions);
+    if (!taken.ok) {
+      const s = this.stock.get(taken.itemId!);
+      return {
+        ok: false,
+        error: taken.error,
+        itemId: taken.itemId!,
+        left: s && !s.soldOut ? s.left : 0,
+      };
+    }
+
+    const now = new Date().toISOString();
+    const total = items.reduce((sum, i) => sum + i.qty * i.pricePesewas, 0);
+    const id = crypto.randomUUID();
+    const ticket = this.lastTicket + 1;
+    const pin = generatePin(this.usedPins);
+    const itemIds = [...lines.keys()];
+
+    await this.db.batch([
+      this.db.insert(schema.orders).values({
+        id,
+        date: this.date,
+        ticket,
+        pin,
+        userId: null,
+        status: "PAID",
+        totalPesewas: total,
+        confirmedAt: now,
+        paidAt: now,
+        paymentMethod: body.paymentMethod,
+      }),
+      ...items.map((i) => this.db.insert(schema.orderItems).values({ orderId: id, ...i })),
+      ...this.stockWrites(taken.value, itemIds),
+      this.db
+        .insert(schema.timingLog)
+        .values({ orderId: id, event: "charged", at: now, counterUserId }),
+    ]);
+
+    for (const itemId of itemIds) this.stock.set(itemId, { id: itemId, ...taken.value[itemId]! });
+    this.usedPins.add(pin);
+    this.lastTicket = ticket;
+    // The counter's time on a walk-up counts towards the measured service time.
+    this.chargeTimes.push(now);
+
+    await this.broadcast("all", this.stockMessage());
+    return {
+      ok: true,
+      receipt: {
+        orderId: id,
+        ticket,
+        items: items.map((i) => ({ ...i, name: this.menu.get(i.itemId)!.name })),
+        paymentMethod: body.paymentMethod,
+        totalPesewas: total,
+        mealPlanPesewas: 0,
+        differencePesewas: 0,
+        differenceMethod: null,
+        newBalancePesewas: 0,
         paidAt: now,
       },
     };
