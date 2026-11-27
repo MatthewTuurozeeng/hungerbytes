@@ -66,6 +66,7 @@ import { DurableObject } from "cloudflare:workers";
 import { and, eq, inArray, sql } from "drizzle-orm";
 import { accraDate, getDb, schema, type Db } from "../db";
 import { SimulatedMealPlan } from "../mealplan/SimulatedMealPlan";
+import { sendPush, vapidFromEnv } from "../push/webpush";
 
 /** Tags and attachment carried by every socket, so they survive hibernation. */
 interface SocketInfo {
@@ -108,6 +109,15 @@ interface MenuEntry {
   description: string;
   imageVersion: number;
   sort: number;
+}
+
+export interface PushLogEntry {
+  userId: string;
+  /** e.g. "fcm.googleapis.com" */
+  service: string;
+  /** The push service's HTTP status: 201 sent; 404/410 gone (deleted); 0 network error. */
+  status: number;
+  at: string;
 }
 
 export type ConfirmResult =
@@ -929,17 +939,67 @@ export class Hallmark extends DurableObject<Env> {
     for (const o of this.openOrders.values()) {
       if (o.userId) await this.sendToUser(o.userId, this.orderMessage(this.orderView(o)));
     }
-    for (const o of toCall) {
-      if (o.userId && o.status === "CALLED") {
-        await this.sendToUser(o.userId, {
-          t: "called",
-          pin: o.pin,
-          deadline: deadlineFor(o, this.settings),
-        });
-      }
+    const called = toCall.filter((o) => o.userId && o.status === "CALLED");
+    for (const o of called) {
+      await this.sendToUser(o.userId!, {
+        t: "called",
+        pin: o.pin,
+        deadline: deadlineFor(o, this.settings),
+      });
     }
+    // The "come now" push, for phones with the app closed (F10). Sent in the
+    // background so the counter isn't kept waiting on push services.
+    if (called.length) this.ctx.waitUntil(this.pushCalled(called.map((o) => o.userId!)));
     await this.broadcast(["student"], { t: "queue", ...this.waitNow() });
     await this.broadcast(["counter", "kitchen"], this.counterMessage());
+  }
+
+  // ---- "Come now" push (F10) ------------------------------------------------
+
+  /** The last pushes sent, newest first, for /admin/live and tests. */
+  private pushes: PushLogEntry[] = [];
+
+  /** Push to every saved browser of these students. Gone subscriptions are deleted. */
+  private async pushCalled(userIds: string[]): Promise<void> {
+    const vapid = vapidFromEnv(this.env);
+    if (!vapid) return; // Push not set up here; the open app still shows the banner.
+    const subs = await this.db
+      .select({
+        endpoint: schema.pushSubscriptions.endpoint,
+        userId: schema.pushSubscriptions.userId,
+      })
+      .from(schema.pushSubscriptions)
+      .where(inArray(schema.pushSubscriptions.userId, userIds));
+    // Don't deliver after the food is released.
+    const ttl = this.settings.holdAfterCallMinutes * 60;
+    await Promise.all(
+      subs.map(async (sub) => {
+        let status: number;
+        try {
+          status = await sendPush(sub, vapid, ttl);
+        } catch (err) {
+          console.error("push failed", err);
+          status = 0;
+        }
+        this.pushes.unshift({
+          userId: sub.userId,
+          service: new URL(sub.endpoint).hostname,
+          status,
+          at: new Date().toISOString(),
+        });
+        if (status === 404 || status === 410) {
+          await this.db
+            .delete(schema.pushSubscriptions)
+            .where(eq(schema.pushSubscriptions.endpoint, sub.endpoint));
+        }
+      }),
+    );
+    this.pushes.length = Math.min(this.pushes.length, 50);
+  }
+
+  /** Recent pushes (newest first): who, which push service, and its answer. */
+  async pushLog(): Promise<PushLogEntry[]> {
+    return [...this.pushes];
   }
 
   private counterMessage(): Live {

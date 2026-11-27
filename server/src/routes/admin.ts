@@ -10,6 +10,7 @@ export const admin = new Hono<AppEnv>()
     const hallmark = getHallmark(c.env);
     return c.json({
       connections: await hallmark.connections(),
+      pushes: await hallmark.pushLog(),
       snapshot: await hallmark.snapshot(),
     });
   })

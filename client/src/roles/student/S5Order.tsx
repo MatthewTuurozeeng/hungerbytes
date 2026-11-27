@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { Navigate, useNavigate } from "react-router";
 import { clock, minutesUntil } from "../../lib/time";
 import { BackLink, Button, Chip } from "../../ui";
+import { ComeNowCard } from "./ComeNowCard";
 import { S5bCancelSheet } from "./S5bCancelSheet";
 import { useStudent } from "./StudentContext";
 
@@ -85,6 +86,8 @@ export function S5Order() {
       <p className="text-caption text-muted">
         Held until {clock(order.deadline)} ({minutesUntil(order.deadline, now)} min)
       </p>
+
+      {order.status === "WAITING" && <ComeNowCard />}
 
       <div className="flex-1" />
       <Button variant="secondary" full onClick={() => navigate("/order/edit")}>

@@ -12,6 +12,7 @@ import { live } from "./routes/live";
 import { me } from "./routes/me";
 import { menu } from "./routes/menu";
 import { orders } from "./routes/orders";
+import { push } from "./routes/push";
 
 const app = new Hono<AppEnv>().basePath("/api");
 
@@ -25,6 +26,7 @@ app.use("/admin/*", requireRole("admin"));
 app.use("/me/*", requireRole("student"));
 app.use("/orders", requireRole("student"));
 app.use("/orders/*", requireRole("student"));
+app.use("/push/*", requireRole("student"));
 app.use("/menu/*", requireRole("student", "counter"));
 
 app.route("/health", health);
@@ -37,6 +39,7 @@ app.route("/kitchen", kitchen);
 app.route("/me", me);
 app.route("/menu", menu);
 app.route("/orders", orders);
+app.route("/push", push);
 
 app.notFound((c) => c.json({ error: "not_found" }, 404));
 app.onError((err, c) => {

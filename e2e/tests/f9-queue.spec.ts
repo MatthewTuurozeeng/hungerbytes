@@ -42,7 +42,11 @@ test.describe("F9 · virtual queue", () => {
     // At 3 ahead: called.
     await charge(fillers[2]!);
     await expect(place).toContainText("It's your turn");
-    await expect(ama.getByText(/Come within \d+ min: food held until \d\d:\d\d/)).toBeVisible();
+    // On S7 itself (the full-screen alert says it too).
+    await expect(
+      ama.getByRole("main").getByText(/Come within \d+ min: food held until \d\d:\d\d/),
+    ).toBeVisible();
+    await expect(ama.getByRole("alertdialog", { name: "It's your turn" })).toBeVisible();
     const calledAt = sql<{ called_at: string }>(
       `SELECT called_at FROM orders WHERE id = '${order.id}'`,
     )[0]!.called_at;

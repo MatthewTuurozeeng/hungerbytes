@@ -277,7 +277,7 @@ All routes are under `/api`. Requests and responses are validated with the Zod s
 | `GET/POST/PATCH /admin/menu` | admin | Manage menu |
 | `GET /admin/timing-log.csv?date=` | admin | Export |
 | `GET /admin/live` · `POST /admin/live/notice` · `POST /admin/live/reload` | admin | Who is connected and Hallmark's view of today; send a notice to every screen (live check); make Hallmark re-read today from D1 after a manual fix or restore |
-| `POST /push/subscribe` · `DELETE /push/subscribe` | student | Save push subscription |
+| `GET /push/key` · `POST /push/subscribe` · `DELETE /push/subscribe` | student | The VAPID public key; save or remove this browser's push subscription (push services only: FCM, Apple, Mozilla, Windows) |
 | `GET /live` (WebSocket upgrade) | any signed-in | Live updates, filtered by role |
 
 **Live messages (server → client, JSON)**
@@ -630,7 +630,10 @@ Build in this order. Each feature ends with something you can click through and 
 ```bash
 wrangler login
 wrangler d1 create hungerbytes              # once; copy the id into wrangler.jsonc
-wrangler secret put VAPID_PRIVATE_KEY       # once
+npm run vapid -w server                     # once: makes the push keys in server/.dev.vars
+wrangler secret put VAPID_PUBLIC_KEY        # once each: paste from server/.dev.vars
+wrangler secret put VAPID_PRIVATE_KEY
+wrangler secret put VAPID_SUBJECT           # the team's mailto: or https: contact
 wrangler secret put SESSION_SECRET          # once
 npm run db:migrate:remote -w server
 npm run db:seed:remote -w server            # demo data
@@ -641,6 +644,7 @@ npm run deploy                              # builds client, deploys server with
 - **Branching:** everyone commits and pushes straight to `main`; there are no feature branches. `main` is production, so run `npm run typecheck`, `npm run lint` and `npm test` before pushing, pull first (`git pull --rebase`), and fix CI straight away if it goes red.
 - **Database changes:** only through Drizzle migrations; never edit production tables by hand.
 - **Before a demo:** `wrangler d1 export hungerbytes --remote --output backups/<date>.sql`.
+- **Push keys:** keep the same VAPID pair for good; new keys stop every saved alert subscription. Without them the app still works and shows the in-app "come now" alert, but sends no push. `GET /api/admin/live` lists recent pushes and each push service's answer.
 
 **Counter desktop set-up for the demo:** create a Chrome shortcut that opens `/counter` in kiosk mode with silent printing (`--kiosk --kiosk-printing`, Windows). Print one coupon by hand first so Chrome remembers the paper size. On a Mac, use the normal print dialog; it costs one extra key press.
 

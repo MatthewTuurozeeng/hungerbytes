@@ -22,6 +22,10 @@ export default tseslint.config(
     rules: reactHooks.configs.recommended.rules,
   },
   {
+    files: ["client/public/sw.js"],
+    languageOptions: { globals: globals.serviceworker },
+  },
+  {
     files: ["packages/core/src/**/*.ts"],
     rules: { "@typescript-eslint/no-explicit-any": "error" },
   },

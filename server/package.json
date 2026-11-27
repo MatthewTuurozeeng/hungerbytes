@@ -4,7 +4,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "wrangler dev --port 8787",
+    "dev": "tsx scripts/vapid.ts --quiet && wrangler dev --port 8787",
     "deploy": "wrangler deploy",
     "typecheck": "tsc -p .",
     "test": "vitest run",
@@ -14,7 +14,8 @@
     "db:migrate:remote": "wrangler d1 migrations apply hungerbytes --remote",
     "db:seed:local": "tsx seed/run.ts --local",
     "db:seed:remote": "tsx seed/run.ts --remote",
-    "db:query:local": "wrangler d1 execute hungerbytes --local --command"
+    "db:query:local": "wrangler d1 execute hungerbytes --local --command",
+    "vapid": "tsx scripts/vapid.ts"
   },
   "dependencies": {
     "@hungerbytes/core": "*",

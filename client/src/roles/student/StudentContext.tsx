@@ -8,9 +8,12 @@ import {
   useState,
   type ReactNode,
 } from "react";
+import { useNavigate } from "react-router";
+import { playComeNow, primeAlertSound } from "../../lib/alertSound";
 import { ApiError, api } from "../../lib/api";
 import { useLive } from "../../lib/live";
 import { useSession } from "../../lib/session";
+import { ComeNowBanner } from "./ComeNowBanner";
 
 interface Student {
   /** Item IDs in the cart, in the order they were added. One portion each. */
@@ -55,6 +58,15 @@ export function StudentProvider({ children }: { children: ReactNode }) {
   const [balance, setBalance] = useState<number | null>(null);
   const [order, setOrderState] = useState<CurrentOrder | null | undefined>(undefined);
   const [notice, setNotice] = useState<string | null>(null);
+  /** The "come now" alert in the open app, until the student closes it. */
+  const [comeNow, setComeNow] = useState<{ pin: string; deadline: string } | null>(null);
+  const navigate = useNavigate();
+
+  // Sound needs one tap on the page first (browser rule); set it up on the first tap.
+  useEffect(() => {
+    window.addEventListener("pointerdown", primeAlertSound, { once: true });
+    return () => window.removeEventListener("pointerdown", primeAlertSound);
+  }, []);
 
   // A new order replaces any old notice.
   const setOrder = useCallback((o: CurrentOrder | null) => {
@@ -83,6 +95,11 @@ export function StudentProvider({ children }: { children: ReactNode }) {
 
   // Live position and status of the student's own order.
   useLive((m) => {
+    if (m.t === "called") {
+      setComeNow({ pin: m.pin, deadline: m.deadline });
+      playComeNow();
+      return;
+    }
     if (m.t !== "order") return;
     // Cancelled (here or in another tab), expired or paid: no open order any more.
     // The cancel reply and this message can come in either order; both say the same.
@@ -108,7 +125,22 @@ export function StudentProvider({ children }: { children: ReactNode }) {
     () => ({ cart, toggle, remove, clearCart, balance, order, setOrder, notice, orderCancelled }),
     [cart, toggle, remove, clearCart, balance, order, setOrder, notice, orderCancelled],
   );
-  return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
+  return (
+    <Ctx.Provider value={value}>
+      {children}
+      {comeNow && order && (
+        <ComeNowBanner
+          pin={comeNow.pin}
+          deadline={comeNow.deadline}
+          onShowPin={() => {
+            setComeNow(null);
+            navigate("/order");
+          }}
+          onClose={() => setComeNow(null)}
+        />
+      )}
+    </Ctx.Provider>
+  );
 }
 
 export function useStudent(): Student {

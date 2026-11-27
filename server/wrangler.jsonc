@@ -25,5 +25,6 @@
     "bindings": [{ "name": "HALLMARK", "class_name": "Hallmark" }],
   },
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Hallmark"] }],
-  // F10 adds: "vars": { "VAPID_PUBLIC_KEY": "..." }; secrets via `wrangler secret put`.
+  // Web Push (F10): VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY and VAPID_SUBJECT are secrets.
+  // Local: `npm run vapid -w server` writes them to .dev.vars. See README section 12.
 }
