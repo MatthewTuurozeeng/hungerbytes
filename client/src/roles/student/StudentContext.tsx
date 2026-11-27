@@ -11,6 +11,7 @@ import {
 import { useNavigate } from "react-router";
 import { playComeNow, primeAlertSound } from "../../lib/alertSound";
 import { ApiError, api } from "../../lib/api";
+import { clock } from "../../lib/time";
 import { useLive } from "../../lib/live";
 import { useSession } from "../../lib/session";
 import { ComeNowBanner } from "./ComeNowBanner";
@@ -27,13 +28,22 @@ interface Student {
   order: CurrentOrder | null | undefined;
   setOrder(order: CurrentOrder | null): void;
   /** What just happened to the order, shown on S2: "Order cancelled. Nothing was charged." */
-  notice: string | null;
+  notice: Notice | null;
   /** The order was cancelled (here or in another tab): no open order, and say so. */
   orderCancelled(): void;
 }
 
 export const CANCELLED_NOTICE = "Order cancelled. Nothing was charged.";
 export const PAID_NOTICE = "Paid ✓ Collect your food with your coupon.";
+/** F11: the hold ran out before the student reached the counter. */
+export const expiredNotice = (at: string) =>
+  `Your order expired at ${clock(at)}. Nothing was charged. The food went back on the menu.`;
+
+/** A line on S2 about the last order; `warn` when it didn't go the student's way. */
+export interface Notice {
+  text: string;
+  tone: "good" | "warn";
+}
 
 const Ctx = createContext<Student | null>(null);
 
@@ -57,7 +67,7 @@ export function StudentProvider({ children }: { children: ReactNode }) {
   const [cart, setCart] = useState<string[]>(() => readCart(userId));
   const [balance, setBalance] = useState<number | null>(null);
   const [order, setOrderState] = useState<CurrentOrder | null | undefined>(undefined);
-  const [notice, setNotice] = useState<string | null>(null);
+  const [notice, setNotice] = useState<Notice | null>(null);
   /** The "come now" alert in the open app, until the student closes it. */
   const [comeNow, setComeNow] = useState<{ pin: string; deadline: string } | null>(null);
   const navigate = useNavigate();
@@ -74,7 +84,7 @@ export function StudentProvider({ children }: { children: ReactNode }) {
     setOrderState(o);
   }, []);
   const orderCancelled = useCallback(() => {
-    setNotice(CANCELLED_NOTICE);
+    setNotice({ text: CANCELLED_NOTICE, tone: "good" });
     setOrderState(null);
   }, []);
 
@@ -89,7 +99,10 @@ export function StudentProvider({ children }: { children: ReactNode }) {
     api<{ order: CurrentOrder }>("/orders/current")
       .then((r) => setOrderState(r.order))
       .catch((e: unknown) => {
-        if (e instanceof ApiError && e.status === 404) setOrderState(null);
+        if (!(e instanceof ApiError && e.status === 404)) return;
+        const { expiredAt } = (e.body ?? {}) as { expiredAt?: string | null };
+        if (expiredAt) setNotice({ text: expiredNotice(expiredAt), tone: "warn" });
+        setOrderState(null);
       });
   }, []);
 
@@ -104,7 +117,8 @@ export function StudentProvider({ children }: { children: ReactNode }) {
     // Cancelled (here or in another tab), expired or paid: no open order any more.
     // The cancel reply and this message can come in either order; both say the same.
     if (m.status === "CANCELLED") return orderCancelled();
-    if (m.status === "PAID") setNotice(PAID_NOTICE);
+    if (m.status === "PAID") setNotice({ text: PAID_NOTICE, tone: "good" });
+    if (m.status === "EXPIRED") setNotice({ text: expiredNotice(m.deadline), tone: "warn" });
     if (!isOpen(m.status)) {
       setOrderState(null);
       return;

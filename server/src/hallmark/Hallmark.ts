@@ -19,6 +19,10 @@
  * F6 adds confirming an order: balance and stock are checked again here, the
  * portions are taken, and the order gets a ticket, a PIN and a start status.
  *
+ * F11 adds expiry: one Durable Object alarm for the earliest deadline among
+ * open orders. When it fires, unpaid orders past their deadline expire, their
+ * portions go back, and the queue moves up (which may call the next students).
+ *
  * Every change runs inside `exclusive`, one at a time. Cloudflare does not hold
  * other requests while a method waits on D1, so without it two confirms could
  * both see the last chicken.
@@ -34,8 +38,10 @@ import {
   editOrder as editOrderRule,
   estimatedWaitSeconds,
   generatePin,
+  isExpired,
   isOpen,
   kitchenAction,
+  nextDeadline,
   orderTotal,
   peopleAhead,
   release,
@@ -183,11 +189,24 @@ export class Hallmark extends DurableObject<Env> {
     this.mealPlan = new SimulatedMealPlan(this.db);
     // Answer heartbeats without waking the object (free, and keeps idle costs at zero).
     ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair(HEARTBEAT_PING, HEARTBEAT_PONG));
-    ctx.blockConcurrencyWhile(() => this.loadDay(accraDate()));
+    ctx.blockConcurrencyWhile(async () => {
+      await this.loadDay(accraDate());
+      await this.scheduleExpiry();
+    });
   }
 
   /** Load today's stock and open orders from D1. Creates today's stock from the menu if missing. */
   private async loadDay(date: string): Promise<void> {
+    // An order still open from an earlier day can't be collected any more.
+    await this.db
+      .update(schema.orders)
+      .set({ status: "EXPIRED", expiredAt: new Date().toISOString() })
+      .where(
+        and(
+          sql`${schema.orders.date} < ${date}`,
+          inArray(schema.orders.status, ["WAITING", "CALLED"]),
+        ),
+      );
     await this.db.run(sql`
       INSERT OR IGNORE INTO daily_stock (date, item_id, portions_left, sold_out)
       SELECT ${date}, id, starting_portions, 0 FROM menu_items WHERE active = 1
@@ -372,7 +391,10 @@ export class Hallmark extends DurableObject<Env> {
    * manual fix to the database or a restore from backup, and for e2e tests.
    */
   async reload(): Promise<void> {
-    await this.exclusive(() => this.loadDay(accraDate()));
+    await this.exclusive(async () => {
+      await this.loadDay(accraDate());
+      await this.scheduleExpiry();
+    });
     await this.broadcast("all", this.stockMessage());
   }
 
@@ -758,6 +780,8 @@ export class Hallmark extends DurableObject<Env> {
     body: ChargeBody,
   ): Promise<ChargeResult> {
     await this.ensureToday();
+    // Past its deadline but the alarm hasn't run yet: it is expired, not chargeable.
+    await this.expireDue();
     const order = this.openOrders.get(orderId);
     if (!order?.userId) return this.notChargeable(orderId);
     const userId = order.userId;
@@ -952,6 +976,81 @@ export class Hallmark extends DurableObject<Env> {
     if (called.length) this.ctx.waitUntil(this.pushCalled(called.map((o) => o.userId!)));
     await this.broadcast(["student"], { t: "queue", ...this.waitNow() });
     await this.broadcast(["counter", "kitchen"], this.counterMessage());
+    // A new order or a call can bring the earliest deadline forward.
+    await this.scheduleExpiry();
+  }
+
+  // ---- Expiry (F11) ---------------------------------------------------------
+
+  /** Keep one alarm, at the earliest deadline among open orders (or none). */
+  private async scheduleExpiry(): Promise<void> {
+    const next = nextDeadline([...this.openOrders.values()], this.settings);
+    if (next === null) await this.ctx.storage.deleteAlarm();
+    else await this.ctx.storage.setAlarm(Date.parse(next));
+  }
+
+  /** When the earliest deadline comes: expire every order past its deadline. */
+  override async alarm(): Promise<void> {
+    await this.exclusive(async () => {
+      await this.ensureToday();
+      await this.expireDue();
+      // Nothing was due (a deadline moved, or the day changed): set the next one.
+      await this.scheduleExpiry();
+    });
+  }
+
+  /** When the next expiry alarm is set for, or null. For /admin/live and tests. */
+  async expiryAlarm(): Promise<string | null> {
+    const at = await this.ctx.storage.getAlarm();
+    return at === null ? null : new Date(at).toISOString();
+  }
+
+  /**
+   * Expire every open order past its deadline: portions go back, the student is
+   * told, and the queue moves up. Runs inside `exclusive`. Returns how many expired.
+   */
+  private async expireDue(): Promise<number> {
+    const now = new Date().toISOString();
+    const due = [...this.openOrders.values()].filter((o) => isExpired(o, this.settings, now));
+    if (due.length === 0) return 0;
+
+    const itemIds = due.flatMap((o) => o.items.map((i) => i.itemId));
+    const stock = release(Object.fromEntries(this.stock), itemIds);
+    const changed = [...new Set(itemIds)].filter((id) => stock[id]);
+
+    // D1 first. The status check means an order paid meanwhile is never expired.
+    await this.db.batch([
+      this.db
+        .update(schema.orders)
+        .set({ status: "EXPIRED", expiredAt: now })
+        .where(
+          and(
+            inArray(
+              schema.orders.id,
+              due.map((o) => o.id),
+            ),
+            inArray(schema.orders.status, ["WAITING", "CALLED"]),
+          ),
+        ),
+      ...this.stockWrites(stock, changed),
+    ]);
+
+    for (const id of changed) this.stock.set(id, { id, ...stock[id]! });
+    for (const o of due) this.openOrders.delete(o.id);
+
+    await this.broadcast("all", this.stockMessage());
+    for (const o of due) {
+      if (!o.userId) continue;
+      await this.sendToUser(o.userId, {
+        t: "order",
+        status: "EXPIRED",
+        ahead: 0,
+        waitSec: 0,
+        deadline: now,
+      });
+    }
+    await this.queueChanged();
+    return due.length;
   }
 
   // ---- "Come now" push (F10) ------------------------------------------------

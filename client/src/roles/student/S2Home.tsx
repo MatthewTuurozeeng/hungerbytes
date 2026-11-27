@@ -40,9 +40,11 @@ export function S2Home() {
       {notice && (
         <p
           role="status"
-          className="rounded-card bg-good-tint p-3 text-body font-semibold text-good"
+          className={`rounded-card p-3 text-body font-semibold ${
+            notice.tone === "warn" ? "bg-warn-tint text-warn" : "bg-good-tint text-good"
+          }`}
         >
-          {notice}
+          {notice.text}
         </p>
       )}
 

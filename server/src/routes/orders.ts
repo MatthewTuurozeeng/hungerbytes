@@ -1,5 +1,7 @@
 import { OrderBody } from "@hungerbytes/core";
+import { and, desc, eq } from "drizzle-orm";
 import { Hono } from "hono";
+import { accraDate, schema } from "../db";
 import type { AppEnv } from "../env";
 import { getHallmark } from "../hallmark/Hallmark";
 
@@ -30,11 +32,25 @@ export const orders = new Hono<AppEnv>()
     }
     return c.json({ order: result.order }, 201);
   })
-  /** The student's open order today. */
+  /**
+   * The student's open order today. If there is none and their last order
+   * today expired, says when (F11): the app may have been closed at the time.
+   */
   .get("/current", async (c) => {
-    const order = await getHallmark(c.env).currentOrder(c.get("user")!.id);
-    if (!order) return c.json({ error: "no_open_order" }, 404);
-    return c.json({ order });
+    const userId = c.get("user")!.id;
+    const order = await getHallmark(c.env).currentOrder(userId);
+    if (order) return c.json({ order });
+    const [last] = await c
+      .get("db")
+      .select({ status: schema.orders.status, expiredAt: schema.orders.expiredAt })
+      .from(schema.orders)
+      .where(and(eq(schema.orders.date, accraDate()), eq(schema.orders.userId, userId)))
+      .orderBy(desc(schema.orders.ticket))
+      .limit(1);
+    return c.json(
+      { error: "no_open_order", expiredAt: last?.status === "EXPIRED" ? last.expiredAt : null },
+      404,
+    );
   })
   /** Edit the items (S6): same PIN, same ticket, same place in the queue. */
   .patch("/current", async (c) => {
