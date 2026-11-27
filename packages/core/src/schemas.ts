@@ -81,16 +81,22 @@ export const SettingsBody = z.object({
   defaultServiceSeconds: z.number().int().min(5).max(600),
 });
 
-export const MenuItemCreateBody = z.object({
-  name: z.string().trim().min(1).max(60),
-  pricePesewas: pesewas.min(1),
-  active: z.boolean().default(true),
-  sort: z.number().int().min(0).default(0),
-  startingPortions: z.number().int().min(0).max(1000).default(30),
-  category: z.enum(MENU_CATEGORIES).default("main"),
-  description: z.string().trim().max(60).default(""),
-});
-export const MenuItemPatchBody = MenuItemCreateBody.partial();
+/**
+ * PATCH /admin/menu/:itemId (A1): change any of these. A price change applies to
+ * new orders (open ones keep the price they were ordered at); starting portions
+ * apply from the next day; turning a dish off takes it off today's menu.
+ */
+export const AdminMenuPatchBody = z
+  .object({
+    name: KitchenDishBody.shape.name,
+    description: z.string().trim().max(60),
+    category: z.enum(MENU_CATEGORIES),
+    pricePesewas: KitchenDishBody.shape.pricePesewas,
+    startingPortions: KitchenDishBody.shape.startingPortions,
+    active: z.boolean(),
+  })
+  .partial()
+  .refine((b) => Object.keys(b).length > 0, "Change at least one thing");
 
 export const LiveNoticeBody = z.object({ text: z.string().trim().min(1).max(200) });
 
@@ -110,8 +116,7 @@ export type ChargeBody = z.infer<typeof ChargeBody>;
 export type StockActionBody = z.infer<typeof StockActionBody>;
 export type KitchenDishBody = z.infer<typeof KitchenDishBody>;
 export type SettingsBody = z.infer<typeof SettingsBody>;
-export type MenuItemCreateBody = z.infer<typeof MenuItemCreateBody>;
-export type MenuItemPatchBody = z.infer<typeof MenuItemPatchBody>;
+export type AdminMenuPatchBody = z.infer<typeof AdminMenuPatchBody>;
 export type PushSubscribeBody = z.infer<typeof PushSubscribeBody>;
 
 /* Live messages, server → client over the WebSocket. */

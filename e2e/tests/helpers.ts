@@ -1,5 +1,6 @@
 import { expect, request, type Browser, type Page } from "@playwright/test";
 import { execSync } from "node:child_process";
+import { DEMO_MENU } from "../../server/seed/data";
 
 export const BASE = "http://localhost:5173";
 const root = new URL("../..", import.meta.url).pathname;
@@ -30,11 +31,17 @@ export async function apiAs(username: string) {
 
 /**
  * Start today over in the local database: no orders, every dish back to its
- * starting portions and on sale, demo balances and settings restored. Then
- * Hallmark reads it again.
+ * starting portions and on sale (at its seed price), demo balances and
+ * settings restored. Then Hallmark reads it again.
  */
 export async function resetToday() {
+  const byId = (value: (d: (typeof DEMO_MENU)[number]) => number) =>
+    `CASE id ${DEMO_MENU.map((d) => `WHEN '${d.id}' THEN ${value(d)}`).join(" ")} END`;
   const statements = [
+    // Every seed dish on, at its seed price and starting portions (A1 changes them).
+    `UPDATE menu_items SET active = 1, price_pesewas = ${byId((d) => d.pricePesewas)},
+       starting_portions = ${byId((d) => d.startingPortions)}
+       WHERE id IN (${DEMO_MENU.map((d) => `'${d.id}'`).join(", ")})`,
     "DELETE FROM timing_log",
     "DELETE FROM meal_plan_charges",
     "DELETE FROM order_items",

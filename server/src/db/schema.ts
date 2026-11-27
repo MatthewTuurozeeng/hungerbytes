@@ -5,7 +5,13 @@
  * Money is whole pesewas (integer). Times are UTC ISO strings (text).
  * `date` columns are the Accra calendar day, "YYYY-MM-DD".
  */
-import { MENU_CATEGORIES, ORDER_STATUSES, PAYMENT_METHODS, ROLES } from "@hungerbytes/core";
+import {
+  MENU_CATEGORIES,
+  ORDER_STATUSES,
+  PAYMENT_METHODS,
+  ROLES,
+  TIMING_EVENTS,
+} from "@hungerbytes/core";
 import { sql } from "drizzle-orm";
 import {
   index,
@@ -170,8 +176,6 @@ export const pushSubscriptions = sqliteTable(
   },
   (t) => [index("push_user_idx").on(t.userId)],
 );
-
-export const TIMING_EVENTS = ["pin_typed", "found", "charged", "printed", "reprinted"] as const;
 
 export const timingLog = sqliteTable(
   "timing_log",

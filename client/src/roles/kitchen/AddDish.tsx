@@ -4,7 +4,7 @@ import { addDishWithPhoto } from "../../lib/photo";
 import { Button } from "../../ui";
 import { CATEGORY_LABEL } from "../../ui/food/FoodImage";
 
-const inputClass =
+export const inputClass =
   "min-h-11 rounded-button border-[1.5px] border-line-strong bg-surface px-3 text-body focus-visible:outline-2 focus-visible:outline-info";
 
 /** "12.50" or "12" → 1250 pesewas; null if it isn't a price. */
@@ -22,9 +22,12 @@ export function toPesewas(text: string): number | null {
 export function AddDish({
   onAdded,
   onCancel,
+  path = "/kitchen/menu",
 }: {
   onAdded(name: string, items: KitchenItem[]): void;
   onCancel(): void;
+  /** The kitchen's route, or the admin's (A1): the same form either way. */
+  path?: string;
 }) {
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
@@ -70,6 +73,7 @@ export function AddDish({
           startingPortions,
         },
         photo,
+        path,
       );
       onAdded(name.trim(), r.items);
     } catch (err) {

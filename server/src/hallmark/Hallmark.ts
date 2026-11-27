@@ -23,6 +23,8 @@
  * open orders. When it fires, unpaid orders past their deadline expire, their
  * portions go back, and the queue moves up (which may call the next students).
  *
+ * F13 adds the admin's settings, which apply at once, and menu changes.
+ *
  * Every change runs inside `exclusive`, one at a time. Cloudflare does not hold
  * other requests while a method waits on D1, so without it two confirms could
  * both see the last chicken.
@@ -30,6 +32,8 @@
 import {
   DEFAULT_SETTINGS,
   ORDER_STATUSES,
+  type AdminMenuItem,
+  type AdminMenuPatchBody,
   applyEdit,
   canAffordItems,
   canMove,
@@ -179,6 +183,8 @@ export class Hallmark extends DurableObject<Env> {
   private date = "";
   private stock = new Map<string, StockEntry>();
   private menu = new Map<string, MenuEntry>();
+  /** Every dish's name, on or off: an open order can hold a dish since turned off. */
+  private names = new Map<string, string>();
   private openOrders = new Map<string, OpenOrder>();
   private settings: Settings = DEFAULT_SETTINGS;
   /** When today's orders were charged, for the measured service time. */
@@ -241,6 +247,9 @@ export class Hallmark extends DurableObject<Env> {
       .where(eq(schema.orders.date, date));
     const orderRows = todaysOrders.filter((o) => isOpen(o.status));
     const settingRows = await this.db.select().from(schema.settings);
+    const nameRows = await this.db
+      .select({ id: schema.menuItems.id, name: schema.menuItems.name })
+      .from(schema.menuItems);
     const itemRows = orderRows.length
       ? await this.db
           .select({
@@ -274,6 +283,7 @@ export class Hallmark extends DurableObject<Env> {
         },
       ]),
     );
+    this.names = new Map(nameRows.map((r) => [r.id, r.name]));
     this.chargeTimes = todaysOrders.flatMap((o) => (o.paidAt ? [o.paidAt] : []));
     this.usedPins = new Set(todaysOrders.map((o) => o.pin));
     this.lastTicket = Math.max(0, ...todaysOrders.map((o) => o.ticket));
@@ -502,7 +512,7 @@ export class Hallmark extends DurableObject<Env> {
       ticket: o.ticket,
       pin: o.pin,
       status: o.status,
-      items: o.items.map((i) => ({ ...i, name: this.menu.get(i.itemId)?.name ?? i.itemId })),
+      items: o.items.map((i) => ({ ...i, name: this.nameOf(i.itemId) })),
       totalPesewas: orderTotal(o.items),
       confirmedAt: o.confirmedAt,
       calledAt: o.calledAt,
@@ -641,6 +651,18 @@ export class Hallmark extends DurableObject<Env> {
     return { ok: false, error: paid ? "already_paid" : "no_open_order" };
   }
 
+  private nameOf(itemId: string): string {
+    return this.menu.get(itemId)?.name ?? this.names.get(itemId) ?? itemId;
+  }
+
+  /**
+   * These items, once each, leaving out any no longer on today's menu (turned
+   * off by the admin while in an open order): their portions have nowhere to go back to.
+   */
+  private onSale(itemIds: readonly string[]): string[] {
+    return [...new Set(itemIds)].filter((id) => this.stock.has(id));
+  }
+
   /** Write the order's new stock levels for these items, as statements for a D1 batch. */
   private stockWrites(levels: Stock, itemIds: string[]) {
     return itemIds.map((id) =>
@@ -684,7 +706,9 @@ export class Hallmark extends DurableObject<Env> {
     const before = order.items.map((i) => i.itemId);
     const stock = applyEdit(Object.fromEntries(this.stock), before, itemIds);
     if (!stock.ok) return { ok: false, error: "sold_out", itemId: stock.itemId };
-    const { removed, added } = diffItems(before, itemIds);
+    const diff = diffItems(before, itemIds);
+    const removed = this.onSale(diff.removed);
+    const added = diff.added;
 
     await this.db.batch([
       this.db.delete(schema.orderItems).where(eq(schema.orderItems.orderId, order.id)),
@@ -718,7 +742,7 @@ export class Hallmark extends DurableObject<Env> {
     if (!order) return this.noOpenOrder(userId);
     if (!canMove(order.status, "CANCELLED")) return { ok: false, error: "already_paid" };
 
-    const itemIds = order.items.map((i) => i.itemId);
+    const itemIds = this.onSale(order.items.map((i) => i.itemId));
     const stock = release(Object.fromEntries(this.stock), itemIds);
     const now = new Date().toISOString();
 
@@ -807,7 +831,7 @@ export class Hallmark extends DurableObject<Env> {
       return { ok: false, error: "balance_too_low", balancePesewas: balance, totalPesewas: total };
     }
 
-    const removed = body.removeItemIds;
+    const removed = this.onSale(body.removeItemIds);
     const stock = release(Object.fromEntries(this.stock), removed);
     const now = new Date().toISOString();
 
@@ -855,7 +879,7 @@ export class Hallmark extends DurableObject<Env> {
         ticket: order.ticket,
         items: items.map((i) => ({
           ...i,
-          name: this.menu.get(i.itemId)?.name ?? i.itemId,
+          name: this.nameOf(i.itemId),
           qty: 1,
         })),
         paymentMethod: "meal_plan",
@@ -1033,6 +1057,80 @@ export class Hallmark extends DurableObject<Env> {
     });
   }
 
+  // ---- Admin (F13) ----------------------------------------------------------
+
+  async getSettings(): Promise<Settings> {
+    await this.ensureToday();
+    return { ...this.settings };
+  }
+
+  /**
+   * Save new settings (A1). They apply at once: holds made shorter expire the
+   * orders now past their deadline, a bigger "come now" number calls those
+   * students now, every open order hears its new deadline, and the expiry
+   * alarm moves. Students' and the counter's menus load again for the new
+   * queue threshold.
+   */
+  async updateSettings(next: Settings): Promise<Settings> {
+    return this.exclusive(async () => {
+      await this.ensureToday();
+      const keys = Object.keys(DEFAULT_SETTINGS) as (keyof Settings)[];
+      const [first, ...rest] = keys.map((key) =>
+        this.db
+          .insert(schema.settings)
+          .values({ key, value: String(next[key]) })
+          .onConflictDoUpdate({ target: schema.settings.key, set: { value: String(next[key]) } }),
+      );
+      await this.db.batch([first!, ...rest]);
+      this.settings = Object.fromEntries(keys.map((k) => [k, next[k]])) as unknown as Settings;
+
+      // expireDue moves the queue itself when it expires anything.
+      if ((await this.expireDue()) === 0) await this.queueChanged();
+      await this.broadcast(["student", "counter"], { t: "menu" });
+      return { ...this.settings };
+    });
+  }
+
+  /** Every dish, on or off, in menu order (A1). */
+  async adminMenu(): Promise<AdminMenuItem[]> {
+    const rows = await this.db
+      .select()
+      .from(schema.menuItems)
+      .orderBy(schema.menuItems.sort, schema.menuItems.name);
+    return rows.map((r) => ({
+      id: r.id,
+      name: r.name,
+      description: r.description,
+      category: r.category,
+      pricePesewas: r.pricePesewas,
+      active: r.active,
+      startingPortions: r.startingPortions,
+      imageUrl: imageUrl(r.id, r.imageVersion),
+    }));
+  }
+
+  /**
+   * Change a dish (A1). A new price is for new orders: open ones keep what they
+   * were ordered at. Turning a dish off takes it off today's menu; turning it on
+   * puts it back (with its starting portions, if it wasn't on sale yet today).
+   * Starting portions are for the next day; the kitchen sets today's count.
+   */
+  async updateMenuItem(itemId: string, patch: AdminMenuPatchBody): Promise<AdminMenuItem[] | null> {
+    return this.exclusive(async () => {
+      await this.ensureToday();
+      const updated = await this.db
+        .update(schema.menuItems)
+        .set(patch)
+        .where(eq(schema.menuItems.id, itemId))
+        .returning({ id: schema.menuItems.id });
+      if (updated.length === 0) return null;
+      await this.loadDay(this.date);
+      await this.broadcast("all", { t: "menu" });
+      await this.broadcast("all", this.stockMessage());
+      return this.adminMenu();
+    });
+  }
+
   // ---- Virtual queue (F9) ---------------------------------------------------
 
   /** The wait for someone ordering now: everyone open is ahead of them. */
@@ -1125,7 +1223,7 @@ export class Hallmark extends DurableObject<Env> {
 
     const itemIds = due.flatMap((o) => o.items.map((i) => i.itemId));
     const stock = release(Object.fromEntries(this.stock), itemIds);
-    const changed = [...new Set(itemIds)].filter((id) => stock[id]);
+    const changed = this.onSale(itemIds);
 
     // D1 first. The status check means an order paid meanwhile is never expired.
     await this.db.batch([

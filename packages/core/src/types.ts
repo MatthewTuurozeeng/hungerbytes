@@ -107,6 +107,20 @@ export interface KitchenItem {
   canUndo: boolean;
 }
 
+/** GET /admin/menu (A1): every dish, on or off. */
+export interface AdminMenuItem {
+  id: ItemId;
+  name: string;
+  description: string;
+  category: MenuCategory;
+  pricePesewas: Pesewas;
+  /** Off: not on the menu, today or any day, until turned on again. */
+  active: boolean;
+  /** Portions each day starts with. */
+  startingPortions: number;
+  imageUrl: string | null;
+}
+
 /** The student's open order (S5): POST /orders and GET /orders/current. */
 export interface CurrentOrder {
   id: string;

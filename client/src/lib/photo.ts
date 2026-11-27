@@ -46,12 +46,13 @@ export async function shrinkPhoto(file: File): Promise<Blob> {
 export async function addDishWithPhoto<T>(
   dish: Record<string, string | number>,
   file: File,
+  path = "/kitchen/menu",
 ): Promise<T> {
   const form = new FormData();
   for (const [k, v] of Object.entries(dish)) form.set(k, String(v));
   form.set("photo", await shrinkPhoto(file), "dish.jpg");
   // No content-type header: the browser sets the multipart boundary itself.
-  const res = await fetch("/api/kitchen/menu", {
+  const res = await fetch(`/api${path}`, {
     method: "POST",
     credentials: "same-origin",
     body: form,
