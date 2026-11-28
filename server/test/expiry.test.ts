@@ -55,7 +55,7 @@ describe("expiry", () => {
   it("keeps one alarm, at the earliest deadline", async () => {
     expect(await hallmark().expiryAlarm()).toBeNull();
     for (const u of students) {
-      const r = await hallmark().confirmOrder(`u_${u}`, ["jollof"]);
+      const r = await hallmark().confirmOrder(`u_${u}`, [{ itemId: "jollof", qty: 1 }]);
       if (!r.ok) throw new Error(r.error);
       orders.push(r.order);
     }

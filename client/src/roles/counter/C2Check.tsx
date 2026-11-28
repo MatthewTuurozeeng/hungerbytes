@@ -1,4 +1,10 @@
-import { formatGhs, formatPin, type ChargeReceipt, type CounterOrder } from "@hungerbytes/core";
+import {
+  formatGhs,
+  formatPin,
+  orderTotal,
+  type ChargeReceipt,
+  type CounterOrder,
+} from "@hungerbytes/core";
 import { useEffect, useRef, useState } from "react";
 import { ApiError, api } from "../../lib/api";
 import { useKeys } from "../../lib/keys";
@@ -71,7 +77,7 @@ export function C2Check({
   const [error, setError] = useState<string | null>(null);
 
   const kept = order.items.filter((i) => !removed.includes(i.itemId));
-  const total = kept.reduce((s, i) => s + i.pricePesewas, 0);
+  const total = orderTotal(kept);
   const short = Math.max(0, total - balance);
   const canCharge = kept.length > 0 && (short === 0 || method !== null);
 
@@ -153,10 +159,12 @@ export function C2Check({
           const isRemoved = removed.includes(i.itemId);
           return (
             <div key={i.itemId} className="flex min-h-8 items-center justify-between gap-3">
-              <span className={isRemoved ? "text-muted line-through" : ""}>{i.name} ×1</span>
+              <span className={isRemoved ? "text-muted line-through" : ""}>
+                {i.name} ×{i.qty}
+              </span>
               <span className="flex items-center gap-3">
                 <span className={isRemoved ? "text-muted line-through" : ""}>
-                  {formatGhs(i.pricePesewas)}
+                  {formatGhs(i.qty * i.pricePesewas)}
                 </span>
                 {(short > 0 || isRemoved) && (
                   <Button

@@ -14,16 +14,18 @@ import { ApiError, api } from "../../lib/api";
 import { useMenuToday } from "../../lib/menu";
 import { BackLink, Button, Chip } from "../../ui";
 import { FoodImage } from "../../ui/food/FoodImage";
+import { cartLines } from "./S3Menu";
 import { useStudent } from "./StudentContext";
 
 /**
- * S4 · Review. Items, total, balance after, Back keeping the cart (fix 1).
+ * S4 · Review. Items with their portions, total, balance after, Back keeping
+ * the cart (fix 1). If fewer portions are left than wanted, it says so.
  * Hallmark checks balance and stock again on Confirm; if the last portion went
  * to someone else, the cart is kept and the student is told which dish.
  */
 export function S4Review() {
   const navigate = useNavigate();
-  const { cart, toggle, remove, clearCart, balance, order, setOrder } = useStudent();
+  const { cart, qtyOf, setQty, toggle, remove, clearCart, balance, order, setOrder } = useStudent();
   const { menu } = useMenuToday();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -31,10 +33,13 @@ export function S4Review() {
   if (order) return <Navigate to="/order" replace />;
   if (cart.length === 0) return <Navigate to="/menu" replace />;
 
-  const items = menu ? menu.items.filter((i) => cart.includes(i.id)) : [];
+  const items = cartLines(cart, menu?.items ?? []);
   const soldOut = items.filter((i) => !isAvailable(i));
+  /** Still on sale, but fewer left than the student wants. */
+  const short = items.filter((i) => isAvailable(i) && i.qty > i.left);
   const affordable = balance !== null && canAffordItems(balance, items);
-  const canConfirm = !!menu && items.length > 0 && soldOut.length === 0 && affordable && !busy;
+  const canConfirm =
+    !!menu && items.length > 0 && soldOut.length === 0 && short.length === 0 && affordable && !busy;
   const takeout = menu ? menu.items.filter((i) => i.category === "takeout") : [];
 
   async function confirm() {
@@ -44,7 +49,7 @@ export function S4Review() {
     try {
       const r = await api<{ order: CurrentOrder }>("/orders", {
         method: "POST",
-        body: JSON.stringify({ itemIds: items.map((i) => i.id) }),
+        body: JSON.stringify({ items: items.map((i) => ({ itemId: i.id, qty: i.qty })) }),
       });
       setOrder(r.order);
       clearCart();
@@ -89,11 +94,11 @@ export function S4Review() {
                 className={`size-10 ${isAvailable(i) ? "" : "opacity-50 grayscale"}`}
               />
               <span className={`truncate ${isAvailable(i) ? "" : "text-muted line-through"}`}>
-                {i.name}
+                {i.name} ×{i.qty}
               </span>
             </span>
             {isAvailable(i) ? (
-              <span>{formatGhs(i.pricePesewas)}</span>
+              <span>{formatGhs(i.qty * i.pricePesewas)}</span>
             ) : (
               <span className="flex items-center gap-2">
                 <span className="text-caption font-semibold text-warn">Sold out</span>
@@ -123,7 +128,8 @@ export function S4Review() {
           </h2>
           <div className="flex flex-wrap gap-2">
             {takeout.map((t) => {
-              const added = cart.includes(t.id);
+              const n = qtyOf(t.id);
+              const added = n > 0;
               const can =
                 added || (isAvailable(t) && balance !== null && canAfford(balance, items, t));
               return (
@@ -147,7 +153,7 @@ export function S4Review() {
                     imageUrl={t.imageUrl}
                     className="size-7 rounded-[8px]"
                   />
-                  {added ? `✓ ${t.name}` : `+ ${t.name}`}
+                  {added ? `✓ ${t.name}${n > 1 ? ` ×${n}` : ""}` : `+ ${t.name}`}
                   <span className="font-normal">{formatGhs(t.pricePesewas)}</span>
                 </button>
               );
@@ -183,6 +189,20 @@ export function S4Review() {
           </p>
         </div>
       )}
+      {!error && soldOut.length === 0 && short.length > 0 && (
+        <div role="alert" className="rounded-card border-[1.5px] border-warn bg-warn-tint p-4">
+          {short.map((i) => (
+            <div key={i.id} className="flex items-center justify-between gap-3">
+              <p className="text-body font-semibold text-warn">
+                Only {i.left} {i.name} left
+              </p>
+              <Button variant="secondary" onClick={() => setQty(i.id, i.left)}>
+                Take {i.left}
+              </Button>
+            </div>
+          ))}
+        </div>
+      )}
       {!error && soldOut.length === 0 && balance !== null && !affordable && (
         <div role="alert" className="rounded-card border-[1.5px] border-warn bg-warn-tint p-4">
           <p className="text-body font-semibold text-warn">Not enough balance</p>
@@ -190,7 +210,9 @@ export function S4Review() {
         </div>
       )}
 
-      <p className="text-caption text-muted">You pay at the counter. Each item is one portion.</p>
+      <p className="text-caption text-muted">
+        You pay at the counter. To change how many, go back to the menu.
+      </p>
 
       <div className="flex-1" />
       <Button full onClick={confirm} disabled={!canConfirm} aria-busy={busy}>

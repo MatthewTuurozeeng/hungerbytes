@@ -140,7 +140,7 @@ describe("start status", () => {
       env.DB.prepare("UPDATE settings SET value = '1' WHERE key = 'callAtPeopleLeft'"),
     ]);
     const fresh = env.HALLMARK.get(env.HALLMARK.newUniqueId());
-    const result = await fresh.confirmOrder("u_yaw", ["egg"]);
+    const result = await fresh.confirmOrder("u_yaw", [{ itemId: "egg", qty: 1 }]);
     expect(result.ok).toBe(true);
     if (!result.ok) return;
     // Ama and the race winner are ahead.

@@ -34,10 +34,8 @@ export function Coupon({ receipt, counter }: { receipt: ChargeReceipt; counter: 
           </li>
         ))}
       </ul>
-      {walkup ? (
+      {walkup && (
         <p className="text-caption font-semibold">Paid {formatGhs(receipt.totalPesewas)}</p>
-      ) : (
-        <p className="text-caption text-muted">1 portion per item</p>
       )}
       {receipt.differenceMethod && (
         <p className="mt-1 text-caption font-semibold">

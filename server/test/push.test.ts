@@ -119,11 +119,11 @@ describe("the come-now push", () => {
     );
     const ahead = [];
     for (const u of ["u_ama", "u_kofi", "u_f1", "u_f2"]) {
-      const r = await hallmark.confirmOrder(u, ["egg"]);
+      const r = await hallmark.confirmOrder(u, [{ itemId: "egg", qty: 1 }]);
       if (!r.ok) throw new Error(r.error);
       ahead.push(r.order);
     }
-    const esi = await hallmark.confirmOrder("u_esi", ["egg"]);
+    const esi = await hallmark.confirmOrder("u_esi", [{ itemId: "egg", qty: 1 }]);
     expect(esi.ok && esi.order).toMatchObject({ status: "WAITING", ahead: 4 });
     expect(await hallmark.pushLog()).toEqual([]);
 

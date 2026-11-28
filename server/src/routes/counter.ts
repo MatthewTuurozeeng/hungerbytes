@@ -41,6 +41,7 @@ async function counterOrder(
     .select({
       itemId: schema.orderItems.itemId,
       pricePesewas: schema.orderItems.pricePesewas,
+      qty: schema.orderItems.qty,
       name: schema.menuItems.name,
     })
     .from(schema.orderItems)
@@ -140,7 +141,7 @@ export const counter = new Hono<AppEnv>()
     const parsed = OrderBody.safeParse(await c.req.json().catch(() => null));
     if (!parsed.success) return c.json({ error: "invalid_request" }, 400);
     const id = c.req.param("id");
-    const result = await getHallmark(c.env).counterEditOrder(id, parsed.data.itemIds);
+    const result = await getHallmark(c.env).counterEditOrder(id, parsed.data.items);
     if (!result.ok) {
       const { error, itemId, paidAt, expiredAt } = result;
       const status =

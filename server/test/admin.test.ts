@@ -70,7 +70,7 @@ describe("A1 settings", () => {
     sockets = await Promise.all(students.map((u) => connect(u)));
     const orders: CurrentOrder[] = [];
     for (const u of students) {
-      const r = await hallmark().confirmOrder(`u_${u}`, ["egg"]);
+      const r = await hallmark().confirmOrder(`u_${u}`, [{ itemId: "egg", qty: 1 }]);
       if (!r.ok) throw new Error(r.error);
       orders.push(r.order);
     }
@@ -161,7 +161,7 @@ describe("A1 menu", () => {
 
   it("a new price is for new orders; an open order keeps what it was ordered at", async () => {
     const was = (await menuItem("malta"))!.pricePesewas;
-    const r = await hallmark().confirmOrder("u_esi", ["malta"]);
+    const r = await hallmark().confirmOrder("u_esi", [{ itemId: "malta", qty: 1 }]);
     if (!r.ok) throw new Error(r.error);
     const phone = await connect("ama");
     const res = await patchDish("malta", { pricePesewas: 900 });
@@ -242,7 +242,7 @@ describe("A1 menu", () => {
 
 describe("timing log export", () => {
   it("one row per order that day, with each step and the seconds at the counter", async () => {
-    const r = await hallmark().confirmOrder("u_kofi", ["egg"]);
+    const r = await hallmark().confirmOrder("u_kofi", [{ itemId: "egg", qty: 1 }]);
     if (!r.ok) throw new Error(r.error);
     const typedAt = new Date(Date.now() - 3000).toISOString();
     await as("ben", `/counter/orders/by-pin/${r.order.pin}?typedAt=${typedAt}`);

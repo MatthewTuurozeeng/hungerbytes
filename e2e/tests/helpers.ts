@@ -1,13 +1,27 @@
-import { expect, request, type Browser, type Page } from "@playwright/test";
+import {
+  expect,
+  request,
+  type Browser,
+  type BrowserContextOptions,
+  type Page,
+} from "@playwright/test";
 import { execSync } from "node:child_process";
 import { DEMO_MENU } from "../../server/seed/data";
 
 export const BASE = "http://localhost:5173";
 const root = new URL("../..", import.meta.url).pathname;
 
-/** Sign in in a fresh browser and wait until its live socket has received today's stock. */
-export async function signedInPage(browser: Browser, username: string): Promise<Page> {
-  const context = await browser.newContext({ baseURL: BASE });
+/**
+ * Sign in in a fresh browser and wait until its live socket has received
+ * today's stock. `options` overrides the project's device, e.g. a desktop for
+ * the counter in a test that also has a phone.
+ */
+export async function signedInPage(
+  browser: Browser,
+  username: string,
+  options: BrowserContextOptions = {},
+): Promise<Page> {
+  const context = await browser.newContext({ baseURL: BASE, ...options });
   const page = await context.newPage();
   const firstMessage = page
     .waitForEvent("websocket", (ws) => ws.url().endsWith("/api/live"))

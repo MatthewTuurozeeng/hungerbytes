@@ -1,5 +1,6 @@
 import { z } from "zod";
 import {
+  MAX_PER_ITEM,
   MENU_CATEGORIES,
   type IsoTime,
   type ItemId,
@@ -21,14 +22,29 @@ export const LoginBody = z.object({
   password: z.string().min(1).max(256),
 });
 
-// Student orders: POST /orders, PATCH /orders/current. One portion per item.
-export const OrderBody = z.object({
-  itemIds: z
-    .array(itemId)
-    .min(1, "Add at least one item")
-    .max(20)
-    .refine((ids) => new Set(ids).size === ids.length, "Each item can be added once"),
-});
+/** Order lines: each item once, with 1 to MAX_PER_ITEM portions. */
+const orderLines = z
+  .array(z.object({ itemId, qty: z.number().int().min(1).max(MAX_PER_ITEM) }))
+  .min(1, "Add at least one item")
+  .max(20)
+  .refine(
+    (lines) => new Set(lines.map((l) => l.itemId)).size === lines.length,
+    "Each item is one line; set its quantity instead",
+  );
+
+/**
+ * Student orders: POST /orders, PATCH /orders/current; and the counter's
+ * PUT /counter/orders/:id/items. `items` gives each dish with its quantity.
+ * The older `itemIds` (one portion each) is still read, for a phone running
+ * the app as it was before quantities.
+ */
+export const OrderBody = z.union([
+  z.object({ items: orderLines }),
+  z
+    .object({ itemIds: z.array(itemId).max(20) })
+    .transform(({ itemIds }) => ({ items: itemIds.map((id) => ({ itemId: id, qty: 1 })) }))
+    .pipe(z.object({ items: orderLines })),
+]);
 
 // Counter
 export const PinParam = z.object({

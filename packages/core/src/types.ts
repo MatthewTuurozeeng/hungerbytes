@@ -33,11 +33,21 @@ export interface MenuItem {
   pricePesewas: Pesewas;
 }
 
-/** One line of an order. Meal Plan orders are one portion per item. */
+/**
+ * One line of an order: a dish and how many portions of it (two balls of
+ * fufu, three bottles of water). `pricePesewas` is for one portion.
+ */
 export interface OrderItem {
   itemId: ItemId;
   pricePesewas: Pesewas;
+  qty: number;
 }
+
+/** What a student or the counter asks for: a dish and how many portions. */
+export type OrderLine = Pick<OrderItem, "itemId" | "qty">;
+
+/** The most portions of one item a student can put in an order; stock limits it too. */
+export const MAX_PER_ITEM = 10;
 
 /** The parts of an order the rules need. The database row has more. */
 export interface Order {
@@ -170,8 +180,7 @@ export interface ChargeReceipt {
   ticket: number;
   /** The student's ID, for the coupon; null for a walk-up. */
   studentId: string | null;
-  /** `qty` is always 1 for Meal Plan orders; walk-ups can buy more (F12). */
-  items: (OrderItem & { name: string; qty: number })[];
+  items: (OrderItem & { name: string })[];
   /** meal_plan for a student's order; cash or momo for a walk-up (C4). */
   paymentMethod: PaymentMethod;
   totalPesewas: Pesewas;

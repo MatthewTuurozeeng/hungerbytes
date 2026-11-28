@@ -47,6 +47,7 @@ import {
   kitchenAction,
   nextDeadline,
   orderTotal,
+  portions,
   peopleAhead,
   release,
   serviceSeconds,
@@ -67,6 +68,7 @@ import {
   type MenuCategory,
   type MenuToday,
   type OrderItem,
+  type OrderLine,
   type Role,
   type Settings,
   type Stock,
@@ -282,6 +284,7 @@ export class Hallmark extends DurableObject<Env> {
             orderId: schema.orderItems.orderId,
             itemId: schema.orderItems.itemId,
             pricePesewas: schema.orderItems.pricePesewas,
+            qty: schema.orderItems.qty,
           })
           .from(schema.orderItems)
           .where(
@@ -327,7 +330,7 @@ export class Hallmark extends DurableObject<Env> {
           calledAt: o.calledAt,
           items: itemRows
             .filter((i) => i.orderId === o.id)
-            .map((i) => ({ itemId: i.itemId, pricePesewas: i.pricePesewas })),
+            .map((i) => ({ itemId: i.itemId, pricePesewas: i.pricePesewas, qty: i.qty })),
         },
       ]),
     );
@@ -588,20 +591,21 @@ export class Hallmark extends DurableObject<Env> {
    * balance and the stock again, takes the portions, and gives a ticket, a PIN
    * and a start status: CALLED if the wait is short, otherwise WAITING.
    */
-  async confirmOrder(userId: string, itemIds: string[]): Promise<ConfirmResult> {
-    return this.exclusive(() => this.confirmOrderNow(userId, itemIds));
+  async confirmOrder(userId: string, lines: OrderLine[]): Promise<ConfirmResult> {
+    return this.exclusive(() => this.confirmOrderNow(userId, lines));
   }
 
-  private async confirmOrderNow(userId: string, itemIds: string[]): Promise<ConfirmResult> {
+  private async confirmOrderNow(userId: string, lines: OrderLine[]): Promise<ConfirmResult> {
     await this.ensureToday();
     if (this.openOrderOf(userId)) return { ok: false, error: "has_open_order" };
 
-    const priced = this.priceItems(itemIds);
+    const priced = this.priceItems(lines);
     if (!priced.ok) return priced;
     const items = priced.items;
     const money = await this.checkBalance(userId, items);
     if (money) return money;
 
+    const itemIds = portions(items);
     const taken = take(Object.fromEntries(this.stock), itemIds);
     if (!taken.ok) return { ok: false, error: "sold_out", itemId: taken.itemId };
 
@@ -633,13 +637,11 @@ export class Hallmark extends DurableObject<Env> {
         calledAt: order.calledAt,
         paymentMethod: "meal_plan",
       }),
-      ...items.map((i) =>
-        this.db.insert(schema.orderItems).values({ orderId: order.id, ...i, qty: 1 }),
-      ),
+      ...items.map((i) => this.db.insert(schema.orderItems).values({ orderId: order.id, ...i })),
       ...this.stockWrites(taken.value, itemIds),
     ]);
 
-    for (const id of itemIds) this.stock.set(id, { id, ...taken.value[id]! });
+    for (const id of new Set(itemIds)) this.stock.set(id, { id, ...taken.value[id]! });
     this.openOrders.set(order.id, order);
     this.usedPins.add(order.pin);
     this.lastTicket = order.ticket;
@@ -650,19 +652,19 @@ export class Hallmark extends DurableObject<Env> {
     return { ok: true, order: this.orderView(order) };
   }
 
-  /** Today's price for each item; refuses items not on today's menu. */
+  /** Today's price for each line, with its quantity; refuses items not on today's menu. */
   private priceItems(
-    itemIds: string[],
+    lines: OrderLine[],
     keep: OrderItem[] = [],
   ): { ok: true; items: OrderItem[] } | { ok: false; error: "unknown_item"; itemId: string } {
     const items: OrderItem[] = [];
-    for (const id of itemIds) {
+    for (const { itemId, qty } of lines) {
       // An item already in the order keeps the price it was ordered at.
-      const kept = keep.find((k) => k.itemId === id);
-      const m = this.menu.get(id);
-      if (kept) items.push(kept);
-      else if (m) items.push({ itemId: id, pricePesewas: m.pricePesewas });
-      else return { ok: false, error: "unknown_item", itemId: id };
+      const kept = keep.find((k) => k.itemId === itemId);
+      const m = this.menu.get(itemId);
+      if (kept) items.push({ ...kept, qty });
+      else if (m) items.push({ itemId, pricePesewas: m.pricePesewas, qty });
+      else return { ok: false, error: "unknown_item", itemId };
     }
     return { ok: true, items };
   }
@@ -714,7 +716,7 @@ export class Hallmark extends DurableObject<Env> {
 
   /** Write the order's new stock levels for these items, as statements for a D1 batch. */
   private stockWrites(levels: Stock, itemIds: string[]) {
-    return itemIds.map((id) =>
+    return [...new Set(itemIds)].map((id) =>
       this.db
         .update(schema.dailyStock)
         .set({ portionsLeft: levels[id]!.left })
@@ -739,15 +741,15 @@ export class Hallmark extends DurableObject<Env> {
    * Change the items of the student's open order (S6). Removed portions go back
    * and added ones are taken in one step; the PIN, ticket and place stay the same.
    */
-  async editOrder(userId: string, itemIds: string[]): Promise<EditResult> {
-    return this.exclusive(() => this.editOrderNow(userId, itemIds));
+  async editOrder(userId: string, lines: OrderLine[]): Promise<EditResult> {
+    return this.exclusive(() => this.editOrderNow(userId, lines));
   }
 
-  private async editOrderNow(userId: string, itemIds: string[]): Promise<EditResult> {
+  private async editOrderNow(userId: string, lines: OrderLine[]): Promise<EditResult> {
     await this.ensureToday();
     const order = this.openOrderOf(userId);
     if (!order) return this.noOpenOrder(userId);
-    return this.changeItems(order, itemIds, true);
+    return this.changeItems(order, lines, true);
   }
 
   /**
@@ -756,13 +758,13 @@ export class Hallmark extends DurableObject<Env> {
    * S6; the balance is not checked here, since C2 can take any difference by
    * cash or MoMo. The student's phone gets the new items.
    */
-  async counterEditOrder(orderId: string, itemIds: string[]): Promise<CounterEditResult> {
+  async counterEditOrder(orderId: string, lines: OrderLine[]): Promise<CounterEditResult> {
     return this.exclusive(async () => {
       await this.ensureToday();
       await this.expireDue();
       const order = this.openOrders.get(orderId);
       if (!order?.userId) return this.notChargeable(orderId);
-      const r = await this.changeItems(order, itemIds, false);
+      const r = await this.changeItems(order, lines, false);
       if (r.ok) return { ok: true };
       if (r.error === "unknown_item" || r.error === "sold_out") {
         return { ok: false, error: r.error, itemId: r.itemId };
@@ -777,11 +779,11 @@ export class Hallmark extends DurableObject<Env> {
    */
   private async changeItems(
     order: OpenOrder,
-    itemIds: string[],
+    lines: OrderLine[],
     checkBalance: boolean,
   ): Promise<EditResult> {
     const userId = order.userId!;
-    const priced = this.priceItems(itemIds, order.items);
+    const priced = this.priceItems(lines, order.items);
     if (!priced.ok) return priced;
     const edited = editOrderRule({ ...order, items: order.items }, priced.items);
     if (!edited.ok) return { ok: false, error: "not_editable" };
@@ -790,17 +792,19 @@ export class Hallmark extends DurableObject<Env> {
       if (money) return money;
     }
 
-    const before = order.items.map((i) => i.itemId);
-    const stock = applyEdit(Object.fromEntries(this.stock), before, itemIds);
+    // In portions, so going from 1 to 3 fufu takes two more.
+    const before = portions(order.items);
+    const after = portions(priced.items);
+    const stock = applyEdit(Object.fromEntries(this.stock), before, after);
     if (!stock.ok) return { ok: false, error: "sold_out", itemId: stock.itemId };
-    const diff = diffItems(before, itemIds);
+    const diff = diffItems(before, after);
     const removed = this.onSale(diff.removed);
-    const added = diff.added;
+    const added = [...new Set(diff.added)];
 
     await this.db.batch([
       this.db.delete(schema.orderItems).where(eq(schema.orderItems.orderId, order.id)),
       ...priced.items.map((i) =>
-        this.db.insert(schema.orderItems).values({ orderId: order.id, ...i, qty: 1 }),
+        this.db.insert(schema.orderItems).values({ orderId: order.id, ...i }),
       ),
       this.db
         .update(schema.orders)
@@ -829,8 +833,8 @@ export class Hallmark extends DurableObject<Env> {
     if (!order) return this.noOpenOrder(userId);
     if (!canMove(order.status, "CANCELLED")) return { ok: false, error: "already_paid" };
 
+    const stock = release(Object.fromEntries(this.stock), portions(order.items));
     const itemIds = this.onSale(order.items.map((i) => i.itemId));
-    const stock = release(Object.fromEntries(this.stock), itemIds);
     const now = new Date().toISOString();
 
     await this.db.batch([
@@ -918,8 +922,10 @@ export class Hallmark extends DurableObject<Env> {
       return { ok: false, error: "balance_too_low", balancePesewas: balance, totalPesewas: total };
     }
 
+    // A removed line gives back all its portions.
+    const removedLines = order.items.filter((i) => body.removeItemIds.includes(i.itemId));
+    const stock = release(Object.fromEntries(this.stock), portions(removedLines));
     const removed = this.onSale(body.removeItemIds);
-    const stock = release(Object.fromEntries(this.stock), removed);
     const now = new Date().toISOString();
 
     await this.db.batch([
@@ -974,7 +980,6 @@ export class Hallmark extends DurableObject<Env> {
         items: items.map((i) => ({
           ...i,
           name: this.nameOf(i.itemId),
-          qty: 1,
         })),
         paymentMethod: "meal_plan",
         totalPesewas: total,
@@ -1011,8 +1016,7 @@ export class Hallmark extends DurableObject<Env> {
       if (!m) return { ok: false, error: "unknown_item", itemId };
       items.push({ itemId, qty, pricePesewas: m.pricePesewas });
     }
-    const portions = items.flatMap((i) => Array<string>(i.qty).fill(i.itemId));
-    const taken = take(Object.fromEntries(this.stock), portions);
+    const taken = take(Object.fromEntries(this.stock), portions(items));
     if (!taken.ok) {
       const s = this.stock.get(taken.itemId!);
       return {
@@ -1337,7 +1341,7 @@ export class Hallmark extends DurableObject<Env> {
     const due = [...this.openOrders.values()].filter((o) => isExpired(o, this.settings, now));
     if (due.length === 0) return 0;
 
-    const itemIds = due.flatMap((o) => o.items.map((i) => i.itemId));
+    const itemIds = due.flatMap((o) => portions(o.items));
     const stock = release(Object.fromEntries(this.stock), itemIds);
     const changed = this.onSale(itemIds);
 

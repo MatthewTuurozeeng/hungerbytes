@@ -1,9 +1,11 @@
 import {
+  MAX_PER_ITEM,
   MENU_CATEGORIES,
   formatGhs,
   formatPin,
   type CounterOrder,
   type MenuTodayItem,
+  type OrderLine,
 } from "@hungerbytes/core";
 import { useRef, useState } from "react";
 import { ApiError, api } from "../../lib/api";
@@ -15,13 +17,14 @@ import type { FindError } from "./C1Find";
 import { goneError } from "./C2Check";
 import { DishTile } from "./DishTile";
 
-/** Number keys 1–6 add or take off one of the first six dishes, as on C4. */
+/** Number keys 1–6 add a portion of one of the first six dishes, as on C4. */
 const SHORTCUTS = 6;
 
 /**
  * C2 · Edit order (F4 on C2): the student at the desk wants to add or change
- * something. Click a dish (or 1–6) to put it in or take it out; one portion
- * each, as on the phone. Enter saves: the portions are taken or given back at
+ * something: a second chicken thigh, another ball of fufu, a water. Click a
+ * dish (or 1–6) to add a portion; − and × on the order take them off, as on
+ * C4. Enter saves: the portions are taken or given back at
  * once and the student's phone shows the new items. Esc goes back unchanged.
  * Nothing is charged here; C2 charges the new total, and any shortfall can be
  * paid by cash or MoMo there.
@@ -40,8 +43,11 @@ export function C2Edit({
   onGone(error: FindError): void;
 }) {
   const { menu, error: menuError, reload } = today;
-  const held = new Set(order.items.map((i) => i.itemId));
-  const [ids, setIds] = useState<string[]>(() => order.items.map((i) => i.itemId));
+  /** Portions the order holds now; going back up to these needs no stock. */
+  const heldQty = (id: string) => order.items.find((i) => i.itemId === id)?.qty ?? 0;
+  const [lines, setLines] = useState<OrderLine[]>(() =>
+    order.items.map((i) => ({ itemId: i.itemId, qty: i.qty })),
+  );
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const busyRef = useRef(false);
@@ -50,31 +56,43 @@ export function C2Edit({
     ? MENU_CATEGORIES.flatMap((c) => menu.items.filter((i) => i.category === c))
     : [];
   const byId = new Map(dishes.map((i) => [i.id, i]));
-  const inOrder = (id: string) => ids.includes(id);
-  /** A dish already in the order holds its portion, even if it has since sold out. */
-  const canAdd = (i: MenuTodayItem) => held.has(i.id) || (!i.soldOut && i.left > 0);
-  const lines = ids.map((id) => {
-    const kept = order.items.find((i) => i.itemId === id);
+  const qtyOf = (id: string) => lines.find((l) => l.itemId === id)?.qty ?? 0;
+  /** What would be left once this edit is saved. */
+  const leftAfter = (i: MenuTodayItem) => i.left + heldQty(i.id) - qtyOf(i.id);
+  /** One more portion: back up to what the order held, or from what is left. */
+  const canAdd = (i: MenuTodayItem) =>
+    qtyOf(i.id) < MAX_PER_ITEM && (qtyOf(i.id) < heldQty(i.id) || (!i.soldOut && leftAfter(i) > 0));
+  const rows = lines.map((l) => {
+    const kept = order.items.find((i) => i.itemId === l.itemId);
     // A dish already in the order keeps the price it was ordered at.
     return {
-      id,
-      name: kept?.name ?? byId.get(id)?.name ?? id,
-      price: kept?.pricePesewas ?? byId.get(id)?.pricePesewas ?? 0,
+      ...l,
+      name: kept?.name ?? byId.get(l.itemId)?.name ?? l.itemId,
+      price: kept?.pricePesewas ?? byId.get(l.itemId)?.pricePesewas ?? 0,
     };
   });
-  const total = lines.reduce((s, l) => s + l.price, 0);
+  const total = rows.reduce((s, r) => s + r.qty * r.price, 0);
   const short = Math.max(0, total - order.balancePesewas);
-  const changed = ids.length !== held.size || ids.some((id) => !held.has(id));
+  const changed =
+    lines.length !== order.items.length || lines.some((l) => l.qty !== heldQty(l.itemId));
 
-  function toggle(i: MenuTodayItem) {
+  function add(i: MenuTodayItem) {
+    if (!canAdd(i)) return;
     setError(null);
-    if (inOrder(i.id)) setIds((xs) => xs.filter((x) => x !== i.id));
-    else if (canAdd(i)) setIds((xs) => [...xs, i.id]);
+    setLines((ls) =>
+      ls.some((l) => l.itemId === i.id)
+        ? ls.map((l) => (l.itemId === i.id ? { ...l, qty: l.qty + 1 } : l))
+        : [...ls, { itemId: i.id, qty: 1 }],
+    );
   }
-  const takeOff = (id: string) => setIds((xs) => xs.filter((x) => x !== id));
+  const less = (id: string) =>
+    setLines((ls) =>
+      ls.flatMap((l) => (l.itemId !== id ? [l] : l.qty > 1 ? [{ ...l, qty: l.qty - 1 }] : [])),
+    );
+  const takeOff = (id: string) => setLines((ls) => ls.filter((l) => l.itemId !== id));
 
   async function save() {
-    if (busyRef.current || ids.length === 0) return;
+    if (busyRef.current || lines.length === 0) return;
     if (!changed) return onCancel();
     busyRef.current = true;
     setBusy(true);
@@ -82,7 +100,7 @@ export function C2Edit({
     try {
       const r = await api<{ order: CounterOrder }>(`/counter/orders/${order.id}/items`, {
         method: "PUT",
-        body: JSON.stringify({ itemIds: ids }),
+        body: JSON.stringify({ items: lines }),
       });
       onSaved(r.order);
     } catch (e) {
@@ -116,7 +134,7 @@ export function C2Edit({
       const i = dishes[Number(e.key) - 1];
       if (i) {
         e.preventDefault();
-        toggle(i);
+        add(i);
       }
     }
   });
@@ -152,19 +170,16 @@ export function C2Edit({
                 <ul className="grid grid-cols-[repeat(auto-fill,minmax(150px,1fr))] gap-2">
                   {inSection.map((i) => {
                     const n = dishes.indexOf(i) + 1;
-                    const isIn = inOrder(i.id);
-                    // What would be left once this edit is saved.
-                    const left = i.left + (held.has(i.id) ? 1 : 0) - (isIn ? 1 : 0);
+                    const qty = qtyOf(i.id);
                     return (
                       <li key={i.id}>
                         <DishTile
                           item={i}
-                          left={Math.max(0, left)}
-                          badge={isIn ? "✓" : undefined}
-                          pressed={isIn}
+                          left={Math.max(0, leftAfter(i))}
+                          badge={qty > 0 ? `×${qty}` : undefined}
                           shortcut={n <= SHORTCUTS ? n : undefined}
-                          disabled={!isIn && !canAdd(i)}
-                          onClick={() => toggle(i)}
+                          disabled={!canAdd(i)}
+                          onClick={() => add(i)}
                         />
                       </li>
                     );
@@ -177,21 +192,34 @@ export function C2Edit({
 
         <aside className="card sticky top-4 flex flex-col gap-3" aria-label="Order">
           <h2 className="text-bar font-bold">Order</h2>
-          {lines.length === 0 ? (
+          {rows.length === 0 ? (
             <p className="text-caption text-warn">
               Keep at least one item. To cancel, the student cancels on their phone.
             </p>
           ) : (
             <ul className="flex flex-col gap-2">
-              {lines.map((l) => (
-                <li key={l.id} className="flex items-center gap-2">
+              {rows.map((r) => (
+                <li key={r.itemId} className="flex items-center gap-2">
                   <span className="flex-1">
-                    {l.name} ×1{!held.has(l.id) && <span className="text-good"> · new</span>}
+                    {r.name} ×{r.qty}
+                    {r.qty > heldQty(r.itemId) && (
+                      <span className="text-good">
+                        {" "}
+                        · {heldQty(r.itemId) ? `+${r.qty - heldQty(r.itemId)}` : "new"}
+                      </span>
+                    )}
                   </span>
-                  <span>{formatGhs(l.price)}</span>
+                  <span>{formatGhs(r.qty * r.price)}</span>
                   <button
-                    onClick={() => takeOff(l.id)}
-                    aria-label={`Take off ${l.name}`}
+                    onClick={() => less(r.itemId)}
+                    aria-label={`One less ${r.name}`}
+                    className="grid size-8 place-items-center rounded-button border-[1.5px] border-line-strong font-bold focus-visible:outline-2 focus-visible:outline-info"
+                  >
+                    −
+                  </button>
+                  <button
+                    onClick={() => takeOff(r.itemId)}
+                    aria-label={`Take off ${r.name}`}
                     className="grid size-8 place-items-center rounded-button border-[1.5px] border-warn font-bold text-warn focus-visible:outline-2 focus-visible:outline-info"
                   >
                     ×
@@ -217,7 +245,7 @@ export function C2Edit({
             </p>
           )}
           <p className="text-caption text-muted">
-            Click a dish or press 1–{SHORTCUTS} to add it or take it off. Nothing is charged yet.
+            Click a dish or press 1–{SHORTCUTS} to add a portion. Nothing is charged yet.
           </p>
           <div className="flex gap-3">
             <Button variant="secondary" onClick={onCancel} disabled={busy}>
@@ -226,7 +254,7 @@ export function C2Edit({
             <Button
               className="flex-1"
               onClick={save}
-              disabled={ids.length === 0 || busy}
+              disabled={lines.length === 0 || busy}
               aria-busy={busy}
             >
               {busy ? "Saving…" : changed ? "Save changes ↵" : "No changes ↵"}

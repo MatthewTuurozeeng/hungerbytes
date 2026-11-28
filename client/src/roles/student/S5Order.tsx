@@ -62,7 +62,7 @@ export function S5Order() {
         {order.items.map((i) => (
           <div key={i.itemId} className="flex justify-between">
             <span>{i.name}</span>
-            <span>×1</span>
+            <span>×{i.qty}</span>
           </div>
         ))}
         <div className="flex justify-between gap-3 font-bold">

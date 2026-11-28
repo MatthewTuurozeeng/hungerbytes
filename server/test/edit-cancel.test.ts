@@ -76,7 +76,7 @@ describe("PATCH /api/orders/current", () => {
     await getHallmark(env).reload();
     const res = await edit("ama", ["egg"]);
     const { order } = (await res.json()) as { order: CurrentOrder };
-    expect(order.items).toEqual([{ itemId: "egg", name: "Boiled egg", pricePesewas: 500 }]);
+    expect(order.items).toEqual([{ itemId: "egg", name: "Boiled egg", pricePesewas: 500, qty: 1 }]);
     await env.DB.prepare("UPDATE menu_items SET price_pesewas = 500 WHERE id = 'egg'").run();
     await getHallmark(env).reload();
     expect(await k1("fufu")).toBe(30);

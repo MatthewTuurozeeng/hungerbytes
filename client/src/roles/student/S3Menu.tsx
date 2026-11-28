@@ -1,4 +1,5 @@
 import {
+  MAX_PER_ITEM,
   canAfford,
   cartTotal,
   formatGhs,
@@ -6,6 +7,7 @@ import {
   isLow,
   leftLabel,
   type MenuTodayItem,
+  type OrderLine,
 } from "@hungerbytes/core";
 import { useNavigate } from "react-router";
 import { useMenuToday } from "../../lib/menu";
@@ -18,18 +20,32 @@ export const itemsLabel = (n: number) => `${n} item${n === 1 ? "" : "s"}`;
 /**
  * S3 · Today's menu. Portions update live; sold-out dishes show a plain
  * "Sold out" tag (fix 16). Add is disabled on dishes the balance cannot cover,
- * with "Not enough balance" under the price (fix 7).
+ * with "Not enough balance" under the price (fix 7). Once added, − n + sets
+ * how many portions (up to what is left, MAX_PER_ITEM, and the balance).
  */
 export function S3Menu() {
   const navigate = useNavigate();
-  const { cart, toggle, balance, order } = useStudent();
+  const { cart, qtyOf, setQty, remove, balance, order } = useStudent();
   const { menu, error, reload } = useMenuToday();
 
-  const cartItems = menu ? menu.items.filter((i) => cart.includes(i.id)) : [];
+  const cartItems = cartLines(cart, menu?.items ?? []);
+  const portions = cartItems.reduce((n, i) => n + i.qty, 0);
   const hasOrder = !!order;
 
+  /** One more portion: some left, under the most per item, and the balance covers it. */
+  const canMore = (item: MenuTodayItem) => {
+    const qty = qtyOf(item.id);
+    return (
+      isAvailable(item) &&
+      qty < item.left &&
+      qty < MAX_PER_ITEM &&
+      balance !== null &&
+      canAfford(balance, cartItems, item)
+    );
+  };
+
   function stateOf(item: MenuTodayItem) {
-    const inCart = cart.includes(item.id);
+    const inCart = qtyOf(item.id) > 0;
     if (hasOrder) return isAvailable(item) ? ("view" as const) : ("soldout" as const);
     if (inCart) return isAvailable(item) ? ("added" as const) : ("remove" as const);
     if (!isAvailable(item)) return "soldout" as const;
@@ -89,7 +105,11 @@ export function S3Menu() {
                     ? `Only ${item.left} left`
                     : undefined
               }
-              onAction={() => toggle(item.id)}
+              onAction={() => (state === "add" ? setQty(item.id, 1) : remove(item.id))}
+              qty={qtyOf(item.id)}
+              onLess={() => setQty(item.id, qtyOf(item.id) - 1)}
+              onMore={() => canMore(item) && setQty(item.id, qtyOf(item.id) + 1)}
+              canMore={canMore(item)}
             />
           );
         }}
@@ -105,11 +125,22 @@ export function S3Menu() {
         ) : (
           cartItems.length > 0 && (
             <Button full onClick={() => navigate("/review")}>
-              {itemsLabel(cartItems.length)} · {formatGhs(cartTotal(cartItems))} · Review →
+              {itemsLabel(portions)} · {formatGhs(cartTotal(cartItems))} · Review →
             </Button>
           )
         )}
       </div>
     </main>
   );
+}
+
+/** The cart's dishes as on today's menu, each with its portions. Dishes no longer on it are left out. */
+export function cartLines<T extends { id: string }>(
+  cart: readonly OrderLine[],
+  items: readonly T[],
+): (T & { qty: number })[] {
+  return cart.flatMap((l) => {
+    const m = items.find((i) => i.id === l.itemId);
+    return m ? [{ ...m, qty: l.qty }] : [];
+  });
 }

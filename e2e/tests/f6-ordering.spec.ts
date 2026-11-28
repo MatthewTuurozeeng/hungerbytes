@@ -7,7 +7,7 @@ async function addToCart(page: Page, ...names: string[]) {
   await page.goto("/menu");
   for (const name of names) {
     await dish(page, name).getByRole("button", { name: "Add" }).click();
-    await expect(dish(page, name).getByRole("button", { name: "Added ✓" })).toBeVisible();
+    await expect(dish(page, name).getByRole("group", { name: `${name} portions` })).toBeVisible();
   }
 }
 
@@ -27,11 +27,10 @@ test.describe("F6 · ordering: cart, review, confirm, PIN", () => {
     await expect(ama).toHaveURL("/review");
     await expect(ama.getByRole("region", { name: "Items" })).toContainText("GH₵ 30.00");
     await expect(ama.getByRole("region", { name: "Balance" })).toContainText("GH₵ 0.00");
-    await expect(ama.getByText("Each item is one portion")).toBeVisible();
 
     // Back keeps the cart (fix 1).
     await ama.getByRole("link", { name: "Back" }).click();
-    await expect(dish(ama, "Chicken thigh").getByRole("button", { name: "Added ✓" })).toBeVisible();
+    await expect(dish(ama, "Chicken thigh").getByText("1", { exact: true })).toBeVisible();
     await ama.getByRole("button", { name: /Review/ }).click();
 
     await ama.getByRole("button", { name: "Confirm order" }).click();

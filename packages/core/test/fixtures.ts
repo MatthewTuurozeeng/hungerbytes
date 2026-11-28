@@ -10,7 +10,7 @@ export const menu = {
   banku: { id: "banku", name: "Banku", pricePesewas: 5000 },
 } satisfies Record<string, MenuItem>;
 
-export const line = (m: MenuItem) => ({ itemId: m.id, pricePesewas: m.pricePesewas });
+export const line = (m: MenuItem, qty = 1) => ({ itemId: m.id, pricePesewas: m.pricePesewas, qty });
 
 export const at = (hhmm: string) => `2026-11-26T${hhmm}:00.000Z`;
 

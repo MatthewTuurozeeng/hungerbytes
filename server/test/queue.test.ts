@@ -38,7 +38,7 @@ const lastOrderMsg = (i: number) =>
 describe("virtual queue", () => {
   it("at confirm: ticket 1 comes now; up to 3 ahead are called; the rest wait", async () => {
     for (const u of students) {
-      const r = await hallmark().confirmOrder(`u_${u}`, ["egg"]);
+      const r = await hallmark().confirmOrder(`u_${u}`, [{ itemId: "egg", qty: 1 }]);
       if (!r.ok) throw new Error(r.error);
       orders.push(r.order);
     }

@@ -36,7 +36,6 @@ export function couponLines(receipt: ChargeReceipt, counter: string) {
   }
   for (const i of receipt.items) lines.push({ text: `${i.name} ×${i.qty}`, size: 11 });
   if (walkup) lines.push({ text: `Paid ${formatGhs(receipt.totalPesewas)}`, bold: true });
-  else lines.push({ text: "1 portion per item" });
   if (receipt.differenceMethod) {
     lines.push({
       text: `+ ${receipt.differenceMethod === "cash" ? "Cash" : "MoMo"} paid`,

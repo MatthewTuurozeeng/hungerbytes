@@ -70,7 +70,6 @@ test.describe("F8 · counter: find, check, charge, print", () => {
     const coupon = ben.getByLabel("Coupon preview");
     await expect(coupon).toContainText("HALLMARK COUPON");
     await expect(coupon).toContainText("Jollof rice ×1");
-    await expect(coupon).toContainText("1 portion per item");
     await expect.poll(() => prints(ben)).toBe(1);
 
     const charges = sql<{ n: number }>(

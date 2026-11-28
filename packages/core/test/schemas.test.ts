@@ -22,6 +22,21 @@ describe("schemas", () => {
     expect(OrderBody.safeParse({ itemIds: ["jollof", "chicken"] }).success).toBe(true);
     expect(OrderBody.safeParse({ itemIds: [] }).success).toBe(false);
     expect(OrderBody.safeParse({ itemIds: ["egg", "egg"] }).success).toBe(false);
+    // With quantities: each item once, 1 to MAX_PER_ITEM portions.
+    expect(OrderBody.parse({ itemIds: ["egg"] })).toEqual({ items: [{ itemId: "egg", qty: 1 }] });
+    expect(OrderBody.safeParse({ items: [{ itemId: "fufu", qty: 2 }] }).success).toBe(true);
+    expect(OrderBody.safeParse({ items: [{ itemId: "egg", qty: 0 }] }).success).toBe(false);
+    expect(OrderBody.safeParse({ items: [{ itemId: "egg", qty: 11 }] }).success).toBe(false);
+    expect(OrderBody.safeParse({ items: [{ itemId: "egg", qty: 1.5 }] }).success).toBe(false);
+    expect(
+      OrderBody.safeParse({
+        items: [
+          { itemId: "egg", qty: 1 },
+          { itemId: "egg", qty: 2 },
+        ],
+      }).success,
+    ).toBe(false);
+    expect(OrderBody.safeParse({ items: [] }).success).toBe(false);
   });
 
   it("PIN param accepts '482 19' and refuses 4 digits", () => {

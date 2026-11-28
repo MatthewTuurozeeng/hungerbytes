@@ -1,9 +1,10 @@
 import type { ItemId, MenuItem, Pesewas } from "./types";
 
-type Priced = Pick<MenuItem, "pricePesewas">;
+/** A cart line: the price of one portion, and how many (1 if not given). */
+type Priced = Pick<MenuItem, "pricePesewas"> & { qty?: number };
 
 export function cartTotal(cart: readonly Priced[]): Pesewas {
-  return cart.reduce((sum, i) => sum + i.pricePesewas, 0);
+  return cart.reduce((sum, i) => sum + (i.qty ?? 1) * i.pricePesewas, 0);
 }
 
 /** Balance left after paying for the cart. Can be negative if the balance dropped since ordering. */
@@ -11,7 +12,7 @@ export function remaining(balance: Pesewas, cart: readonly Priced[]): Pesewas {
   return balance - cartTotal(cart);
 }
 
-/** Can this item be added to the cart? Drives "Not enough balance" on S3 (fix 7). */
+/** Can one more portion of this item be added? Drives "Not enough balance" on S3 (fix 7). */
 export function canAfford(balance: Pesewas, cart: readonly Priced[], item: Priced): boolean {
   return remaining(balance, cart) >= item.pricePesewas;
 }

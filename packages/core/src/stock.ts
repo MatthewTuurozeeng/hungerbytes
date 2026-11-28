@@ -23,7 +23,7 @@ export function isLow(level: StockLevel): boolean {
 }
 
 /**
- * Take one portion of each item, all or nothing. Fails on the first item that is
+ * Take one portion per entry (a portion list: see order.portions), all or nothing. Fails on the first item that is
  * sold out, at 0 or not on the menu, and reports which one.
  */
 export function take(stock: Stock, items: readonly ItemId[]): Result<Stock, StockError> {
@@ -37,7 +37,7 @@ export function take(stock: Stock, items: readonly ItemId[]): Result<Stock, Stoc
   return { ok: true, value: next };
 }
 
-/** Give one portion of each item back (cancel, expiry, removed in an edit). */
+/** Give one portion per entry back (cancel, expiry, removed in an edit). */
 export function release(stock: Stock, items: readonly ItemId[]): Stock {
   const next: Record<ItemId, StockLevel> = { ...stock };
   for (const id of items) {
@@ -48,7 +48,7 @@ export function release(stock: Stock, items: readonly ItemId[]): Stock {
 }
 
 /**
- * An edit in one step: give back removed items, then take added ones.
+ * An edit in one step, on portion lists: give back removed portions, then take added ones.
  * If an added item is unavailable, nothing changes.
  */
 export function applyEdit(

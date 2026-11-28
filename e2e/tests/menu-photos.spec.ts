@@ -74,7 +74,7 @@ test.describe("Menu pictures and new dishes", () => {
       /\/api\/images\/menu\/test_waakye\?v=1/,
     );
     await waakye.getByRole("button", { name: "Add" }).click();
-    await expect(waakye.getByRole("button", { name: "Added ✓" })).toBeVisible();
+    await expect(waakye.getByRole("group", { name: /portions$/ })).toBeVisible();
   });
 
   test("the kitchen photographs jollof; the drawing is replaced everywhere", async ({

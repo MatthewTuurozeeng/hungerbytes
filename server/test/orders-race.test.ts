@@ -11,7 +11,9 @@ it("three students confirm the last chicken at once: exactly one gets it", async
   const hallmark = env.HALLMARK.get(env.HALLMARK.newUniqueId());
 
   const results = await Promise.all(
-    ["u_ama", "u_kofi", "u_esi"].map((u) => hallmark.confirmOrder(u, ["chicken"])),
+    ["u_ama", "u_kofi", "u_esi"].map((u) =>
+      hallmark.confirmOrder(u, [{ itemId: "chicken", qty: 1 }]),
+    ),
   );
 
   expect(results.filter((r) => r.ok)).toHaveLength(1);

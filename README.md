@@ -46,7 +46,7 @@ Students wait 10 to 20 minutes after paying at Hallmark, find wrong orders at co
 
 - Pay at the counter, not in the app. The balance is checked when ordering and again at the counter.
 - One-time 5-digit PIN, shown as `482 19`. Editing keeps the same PIN and queue place.
-- One standard portion per item. Stock goes down when an order is confirmed and comes back when it is cancelled or expires.
+- Students choose how many portions of each dish: two balls of fufu, a second chicken thigh, three bottles of water. At most 10 of one dish per order (`MAX_PER_ITEM` in `packages/core`), and never more than are left. Stock goes down by that many when an order is confirmed and comes back when it is cancelled or expires. (This replaced "one standard portion per item": instead of a server quietly giving a second piece, the student orders it and the kitchen's count stays right; the kitchen lead corrects the count on K1 whenever it drifts.)
 - Unscanned orders expire 45 minutes after confirming, or 15 minutes after the "come now" alert, whichever comes first.
 - The virtual queue starts only when the estimated wait is over 5 minutes. "Come now" is sent at 3 people left. Both numbers are admin settings.
 - A charge can never happen twice for the same order.
@@ -106,7 +106,7 @@ hungerbytes/
 │     ├─ src/
 │     │  ├─ order.ts        # statuses and allowed moves
 │     │  ├─ pin.ts          # unique 5-digit PIN, "482 19" formatting
-│     │  ├─ stock.ts        # take / return portions, sold-out logic
+│     │  ├─ stock.ts        # take / return portions (one entry per portion), sold-out logic
 │     │  ├─ balance.ts      # affordability, "GH₵ X left"
 │     │  ├─ queue.ts        # people ahead, service time, trigger, who to call
 │     │  ├─ expiry.ts       # 45 min / 15 min-after-call deadlines
@@ -241,7 +241,7 @@ CANCELLED and EXPIRED return the order's portions to stock.
 | `menu_images` | item_id, content_type, data (base64 JPEG/PNG/WebP, at most 512 KB; the kitchen tablet shrinks photos to 640 × 640 first), updated_at |
 | `daily_stock` | date, item_id, portions_left, sold_out |
 | `orders` | id, date, ticket, pin, user_id (nullable for walk-up), status, total_pesewas, confirmed_at, called_at, paid_at, cancelled_at, expired_at, payment_method, difference_pesewas, difference_method (cash/MoMo top-up when the balance was too low); `(date, pin)` and `(date, ticket)` **unique** |
-| `order_items` | order_id, item_id, qty (always 1 for Meal Plan orders; walk-ups can buy more), price_pesewas |
+| `order_items` | order_id, item_id, qty (portions, 1–10 for Meal Plan orders; walk-ups up to 20), price_pesewas (for one portion) |
 | `settings` | key, value (`queueTriggerMinutes`, `callAtPeopleLeft`, `holdMinutes`, `holdAfterCallMinutes`, `defaultServiceSeconds`) |
 | `push_subscriptions` | user_id, endpoint, p256dh, auth, created_at |
 | `timing_log` | id, order_id, event (`pin_typed`, `found`, `charged`, `printed`, `reprinted`), at, counter_user_id |
@@ -261,12 +261,13 @@ All routes are under `/api`. Requests and responses are validated with the Zod s
 | `POST /auth/login` · `POST /auth/logout` · `GET /auth/me` | any | Session |
 | `GET /menu/today` | student, counter | Items, prices, portions left, sold out |
 | `GET /me/balance` | student | Balance |
-| `POST /orders` | student | Confirm an order (items) → PIN, ticket, status, deadline |
+| `POST /orders` | student | Confirm an order, `{ items: [{ itemId, qty }] }`, each dish once with its portions → PIN, ticket, status, deadline. The older `{ itemIds }` (one portion each) is still read, for a phone running an earlier version of the app |
 | `GET /orders/current` | student | The student's open order |
-| `PATCH /orders/current` | student | Edit items (same PIN and ticket) |
+| `PATCH /orders/current` | student | Edit items and quantities, same body as `POST /orders` (same PIN and ticket) |
 | `DELETE /orders/current` | student | Cancel |
 | `GET /counter/orders/by-pin/:pin` | counter | Find order + live balance re-check |
 | `GET /counter/orders/search?name=` | counter | Find by name (F3) |
+| `PUT /counter/orders/:id/items` | counter | C2 · Edit order: the student at the desk adds or changes items or quantities; same body as `POST /orders`. Stock is taken and returned, the student's phone is updated, the balance is not checked (C2 takes any difference by cash/MoMo) |
 | `POST /counter/orders/:id/charge` | counter | Charge once (idempotent on order ID) + timing log; can remove items or take the difference by cash/MoMo when the balance is too low |
 | `POST /counter/orders/:id/printed` · `POST /counter/orders/:id/reprint` | counter | Log the coupon print / a reprint |
 | `POST /counter/walkup` | counter | Walk-up order + payment method |
@@ -285,7 +286,8 @@ All routes are under `/api`. Requests and responses are validated with the Zod s
 
 ```ts
 type Live =
-  | { t: "order"; status: OrderStatus; ahead: number; waitSec: number; deadline: string } // student, own order only
+  | { t: "order"; status: OrderStatus; ahead: number; waitSec: number; deadline: string;
+      items?: OrderItem[]; totalPesewas?: number }                                       // student, own order only; items while open (the counter may change them)
   | { t: "called"; pin: string; deadline: string }                                       // student
   | { t: "stock"; items: { id: string; left: number; soldOut: boolean }[] }              // everyone
   | { t: "counter"; waiting: number; called: number }                                    // counter, kitchen
@@ -401,14 +403,15 @@ Build in this order. Each feature ends with something you can click through and 
 
 - `order.ts`: statuses and a `canMove(from, to)` table matching section 6.
 - `pin.ts`: generate a 5-digit PIN not in today's used set; format as `482 19`; reject easily confused PINs such as `00000`.
-- `balance.ts`: `canAfford(balance, cart, item)`, `remaining(balance, cart)`.
-- `stock.ts`: `take(stock, items)` fails if any item is sold out or at 0; `release(stock, items)`.
+- `balance.ts`: `canAfford(balance, cart, item)` (one more portion), `remaining(balance, cart)`; cart lines carry `qty`.
+- `stock.ts`: `take(stock, portions)` fails if any item is sold out or runs out; `release(stock, portions)`. `order.portions(items)` turns 2 × fufu into `["fufu", "fufu"]`, and `diffItems` compares portion lists, so going from 1 to 3 fufu takes two.
 - `queue.ts`: `peopleAhead`, `serviceSeconds`, `estimatedWait`, `startStatus`, `whoToCall`.
 - `expiry.ts`: `deadlineFor(order, settings)`: 45 min after confirm, or 15 min after call, whichever is earlier.
 - `schemas.ts`: Zod schemas for every API body.
 
 **Done when:** Vitest covers at least:
 - Ama (GH₵ 30) adds jollof + chicken, then cannot add an egg.
+- Two balls of fufu count twice in the total; a quantity of 0, 1.5 or 11 is refused.
 - Editing an order keeps its PIN and ticket.
 - The 6th order cannot take the last of 5 chickens.
 - 12 ahead × 30 s = 6 min → `WAITING`; 9 ahead × 30 s → `CALLED`.
@@ -475,14 +478,14 @@ Build in this order. Each feature ends with something you can click through and 
 
 **Goal:** the main student journey. Screens: **S3, S4, S5**.
 
-- Cart in the app; **Add is disabled on unaffordable items with "Not enough balance" under the price** (fix 7).
+- Cart in the app; **Add is disabled on unaffordable items with "Not enough balance" under the price** (fix 7). Once added, the dish shows a **− n +** stepper for its portions; **+** stops at what is left, at 10, or when the balance can't cover one more; **−** at 1 takes it out.
 - Balance chip always reads **"GH₵ X left"** once something is added (fix 2).
-- S4 Review: items, total, balance after, "Each item is one portion", **Back** arrow keeping the cart (fix 1).
+- S4 Review: items with their portions ("Fufu ×2" and the line price), total, balance after, **Back** arrow keeping the cart (fix 1). If fewer are left than wanted: "Only 2 Boiled egg left" with **Take 2**.
 - `POST /orders` → `Hallmark` checks balance and stock again, takes portions, assigns ticket and PIN, sets status (`CALLED` or `WAITING`), sets the expiry alarm.
-- S5: large PIN `482 19`, items, **"Charged to your Meal Plan at the counter"** (fix 9), "Held until 13:03", Edit and Cancel.
+- S5: large PIN `482 19`, items with ×n, **"Charged to your Meal Plan at the counter"** (fix 9), "Held until 13:03", Edit and Cancel.
 - One open order per student per day.
 
-**Done when:** two students confirm the last portion of chicken at the same time and exactly one succeeds; the other sees "Fried chicken just sold out" and their cart is kept.
+**Done when:** two students confirm the last portion of chicken at the same time and exactly one succeeds; the other sees "Fried chicken just sold out" and their cart is kept. Esi orders 2 fufu and 3 waters: K1 shows fufu −2 and water −3, and S5 shows ×2 and ×3.
 
 ---
 
@@ -490,8 +493,8 @@ Build in this order. Each feature ends with something you can click through and 
 
 **Goal:** students can change their mind without losing their place. Screens: **S5b, S6**.
 
-- S6 Edit: same item list as S3, labels **Add / Added ✓** (fix 6), removed items greyed with **"Removed · Undo"**, new total and balance after, Back arrow.
-- `PATCH /orders/current`: `Hallmark` releases removed portions and takes added ones in one step; same PIN, same ticket.
+- S6 Edit: same item list as S3, labels **Add**, then **− n +** (fix 6), removed items greyed with **"Removed · Undo"** (Undo brings back the portions the order held), new total and balance after, Back arrow.
+- `PATCH /orders/current`: `Hallmark` releases removed portions and takes added ones in one step, counted in portions (1 → 3 fufu takes two); same PIN, same ticket.
 - S5b Cancel sheet: "Keep my order" / "Yes, cancel order"; `DELETE /orders/current` releases portions and removes the order from the queue.
 - Edit is blocked once the order is `PAID`.
 
@@ -504,10 +507,12 @@ Build in this order. Each feature ends with something you can click through and 
 **Goal:** the cashier's flow on the existing desktop, keyboard only. Screens: **C1, C2, C3, C5**.
 
 - C1: big PIN field with autofocus, `inputMode="numeric"`, 5 digits, Enter to find; **F2** walk-up, **F3** find by name; Log out.
-- C2: student name and ID, live balance re-check, items, total, "Check the name with the student before charging". **Esc** back; **Enter** charge, ignored for the first second after C2 opens (fix 10).
+- C2: student name and ID, live balance re-check, items with ×n, total, "Check the name with the student before charging". **Esc** back; **Enter** charge, ignored for the first second after C2 opens (fix 10); **F4** edit order.
+- C2 · Edit order (F4): for the student at the desk who wants to add or change something (a second chicken thigh, another water). Dish tiles as on C4 (click or 1–6 adds a portion), the order with **−** and **×** on each line, new total and the balance; **Enter** saves through `PUT /counter/orders/:id/items` and returns to C2 with the new items, **Esc** leaves it unchanged. The student's phone shows the new items.
 - `POST /counter/orders/:id/charge`: `SimulatedMealPlan.charge(userId, orderId, amount)`. The unique `order_id` on `meal_plan_charges` makes a second charge impossible. Writes the timing log.
 - C3: "Meal Plan charged GH₵ 30.00", new balance, coupon preview, **Reprint coupon (F5)** and printer status line (fix 4), **Enter** next order.
-- Coupon print layout: `@page { size: 80mm auto; margin: 4mm }`, order number, time, counter, items, "1 portion per item".
+- Coupon print layout: `@page { size: 80mm auto; margin: 4mm }`, order number, time, counter, order ID, student ID (Meal Plan orders), items with ×n.
+- **Coupon: Printer | PDF** switch on C1, remembered on that computer. PDF is for demos: C3 downloads `coupon-<ticket>.pdf` (80 mm wide, same content, "GHS" for the cedi sign) instead of opening the print dialog, and F5 downloads it again. Prints are logged either way.
 - C5 errors: no order with that PIN (with "Or press F3 to find by name", fix 20); order expired; already paid; balance too low, listing every item with Remove and a "Pay the difference by cash / MoMo" option (fix 13).
 
 **Done when:** PIN → Enter → Enter prints a coupon; pressing Enter twice quickly still charges once; the timing log has `found`, `charged`, `printed` rows.

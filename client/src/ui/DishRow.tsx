@@ -8,7 +8,9 @@ import { FoodImage } from "./food/FoodImage";
 
 /**
  * "view" shows the dish with no action. "removed" is a dish taken out of an
- * order on S6, greyed with "Removed · Undo" (fix 6).
+ * order on S6, greyed with "Removed · Undo" (fix 6). "added" shows a − n +
+ * stepper for the portions when `qty` is given (two balls of fufu, three
+ * waters); − at 1 takes the dish out.
  */
 type State = "view" | "add" | "added" | "remove" | "removed" | "soldout" | "unaffordable";
 
@@ -22,6 +24,10 @@ export function DishRow({
   state,
   note,
   onAction,
+  qty,
+  onLess,
+  onMore,
+  canMore = true,
 }: {
   id: string;
   name: string;
@@ -33,6 +39,12 @@ export function DishRow({
   /** Extra line under the price, e.g. "Only 3 left". */
   note?: string;
   onAction?: () => void;
+  /** Portions in the order; with onLess/onMore, "added" shows a stepper. */
+  qty?: number;
+  onLess?: () => void;
+  onMore?: () => void;
+  /** False when none are left, the most per item is reached, or the balance can't cover one more. */
+  canMore?: boolean;
 }) {
   const soldOut = state === "soldout";
   const removed = state === "removed";
@@ -63,11 +75,39 @@ export function DishRow({
           Add
         </Button>
       )}
-      {state === "added" && (
-        <Button variant="green" onClick={onAction}>
-          Added ✓
-        </Button>
-      )}
+      {state === "added" &&
+        (qty !== undefined && onLess && onMore ? (
+          <div role="group" aria-label={`${name} portions`} className="flex items-center gap-1">
+            <button
+              type="button"
+              onClick={onLess}
+              aria-label={qty <= 1 ? `Remove ${name}` : `One less ${name}`}
+              className={STEP}
+            >
+              −
+            </button>
+            <span
+              aria-live="polite"
+              aria-label={`${qty} in order`}
+              className="min-w-7 text-center text-body font-bold text-good"
+            >
+              {qty}
+            </span>
+            <button
+              type="button"
+              onClick={onMore}
+              disabled={!canMore}
+              aria-label={`One more ${name}`}
+              className={STEP}
+            >
+              +
+            </button>
+          </div>
+        ) : (
+          <Button variant="green" onClick={onAction}>
+            Added ✓
+          </Button>
+        ))}
       {state === "remove" && (
         <Button variant="danger" onClick={onAction}>
           Remove
@@ -90,3 +130,6 @@ export function DishRow({
     </div>
   );
 }
+
+const STEP =
+  "grid size-11 place-items-center rounded-button border-[1.5px] border-good bg-good-tint text-bar font-bold text-good focus-visible:outline-2 focus-visible:outline-info disabled:opacity-40";

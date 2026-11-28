@@ -57,14 +57,14 @@ test.describe("F7 · edit and cancel", () => {
     ).toBeVisible();
 
     // Same labels as S3 (fix 6); removed shows "Removed · Undo".
-    await dish(ama, "Chicken thigh").getByRole("button", { name: "Added ✓" }).click();
+    await ama.getByRole("button", { name: "Remove Chicken thigh" }).click();
     await expect(dish(ama, "Chicken thigh")).toContainText("Removed ·");
     await ama.getByRole("button", { name: "Undo removing Chicken thigh" }).click();
-    await expect(dish(ama, "Chicken thigh").getByRole("button", { name: "Added ✓" })).toBeVisible();
-    await dish(ama, "Chicken thigh").getByRole("button", { name: "Added ✓" }).click();
+    await expect(ama.getByRole("group", { name: "Chicken thigh portions" })).toBeVisible();
+    await ama.getByRole("button", { name: "Remove Chicken thigh" }).click();
 
     await dish(ama, "Fufu").getByRole("button", { name: "Add" }).click();
-    await expect(dish(ama, "Fufu").getByRole("button", { name: "Added ✓" })).toBeVisible();
+    await expect(ama.getByRole("group", { name: "Fufu portions" })).toBeVisible();
     const totals = ama.getByRole("region", { name: "New total" });
     await expect(totals).toContainText("GH₵ 25.00");
     await expect(totals).toContainText("GH₵ 5.00");

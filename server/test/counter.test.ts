@@ -57,8 +57,8 @@ describe("C1: find", () => {
       status: "CALLED",
       student: { name: "Ama Mensah", studentId: "51232026" },
       items: [
-        { itemId: "jollof", name: "Jollof rice", pricePesewas: 1500 },
-        { itemId: "chicken", name: "Chicken thigh", pricePesewas: 1500 },
+        { itemId: "jollof", name: "Jollof rice", pricePesewas: 1500, qty: 1 },
+        { itemId: "chicken", name: "Chicken thigh", pricePesewas: 1500, qty: 1 },
       ],
       totalPesewas: 3000,
       balancePesewas: 3000,
@@ -202,7 +202,7 @@ describe("C5: balance too low (fix 13)", () => {
       ),
     ]);
     const hallmark = getHallmark(env);
-    const confirmed = await hallmark.confirmOrder("u_yaw", ["jollof"]);
+    const confirmed = await hallmark.confirmOrder("u_yaw", [{ itemId: "jollof", qty: 1 }]);
     if (!confirmed.ok) throw new Error(confirmed.error);
     await env.DB.prepare(
       "UPDATE meal_plan_accounts SET balance_pesewas = 1000 WHERE user_id = 'u_yaw'",

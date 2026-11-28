@@ -1,4 +1,4 @@
-import { isOpen, type CurrentOrder } from "@hungerbytes/core";
+import { MAX_PER_ITEM, isOpen, type CurrentOrder, type OrderLine } from "@hungerbytes/core";
 import {
   createContext,
   useCallback,
@@ -17,8 +17,13 @@ import { useSession } from "../../lib/session";
 import { ComeNowBanner } from "./ComeNowBanner";
 
 interface Student {
-  /** Item IDs in the cart, in the order they were added. One portion each. */
-  cart: string[];
+  /** The cart, in the order dishes were added, each with how many portions. */
+  cart: OrderLine[];
+  /** Portions of this dish in the cart; 0 if it isn't there. */
+  qtyOf(itemId: string): number;
+  /** Set a dish's portions (1 to MAX_PER_ITEM); 0 takes it out. */
+  setQty(itemId: string, qty: number): void;
+  /** In with one portion, or out (the takeout buttons on S4). */
   toggle(itemId: string): void;
   remove(itemId: string): void;
   clearCart(): void;
@@ -68,10 +73,18 @@ function savedOrder(userId: string): CurrentOrder | null {
   }
 }
 
-function readCart(userId: string): string[] {
+function readCart(userId: string): OrderLine[] {
   try {
     const v: unknown = JSON.parse(sessionStorage.getItem(cartKey(userId)) ?? "[]");
-    return Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : [];
+    if (!Array.isArray(v)) return [];
+    return v.flatMap((x: unknown): OrderLine[] => {
+      // A cart saved before quantities is a list of item IDs, one portion each.
+      if (typeof x === "string") return [{ itemId: x, qty: 1 }];
+      const l = x as Partial<OrderLine> | null;
+      return typeof l?.itemId === "string" && Number.isInteger(l.qty) && l.qty! >= 1
+        ? [{ itemId: l.itemId, qty: Math.min(l.qty!, MAX_PER_ITEM) }]
+        : [];
+    });
   } catch {
     return [];
   }
@@ -83,7 +96,7 @@ function readCart(userId: string): string[] {
  */
 export function StudentProvider({ children }: { children: ReactNode }) {
   const userId = useSession().user!.id;
-  const [cart, setCart] = useState<string[]>(() => readCart(userId));
+  const [cart, setCart] = useState<OrderLine[]>(() => readCart(userId));
   const [balance, setBalance] = useState<number | null>(null);
   const [order, setOrderState] = useState<CurrentOrder | null | undefined>(undefined);
   const [notice, setNotice] = useState<Notice | null>(null);
@@ -177,16 +190,33 @@ export function StudentProvider({ children }: { children: ReactNode }) {
     );
   });
 
+  const qtyOf = useCallback((id: string) => cart.find((l) => l.itemId === id)?.qty ?? 0, [cart]);
+  const setQty = useCallback((id: string, qty: number) => {
+    const n = Math.max(0, Math.min(MAX_PER_ITEM, Math.floor(qty)));
+    setCart((c) => {
+      if (n === 0) return c.filter((l) => l.itemId !== id);
+      return c.some((l) => l.itemId === id)
+        ? c.map((l) => (l.itemId === id ? { ...l, qty: n } : l))
+        : [...c, { itemId: id, qty: n }];
+    });
+  }, []);
   const toggle = useCallback(
-    (id: string) => setCart((c) => (c.includes(id) ? c.filter((x) => x !== id) : [...c, id])),
+    (id: string) =>
+      setCart((c) =>
+        c.some((l) => l.itemId === id)
+          ? c.filter((l) => l.itemId !== id)
+          : [...c, { itemId: id, qty: 1 }],
+      ),
     [],
   );
-  const remove = useCallback((id: string) => setCart((c) => c.filter((x) => x !== id)), []);
+  const remove = useCallback((id: string) => setCart((c) => c.filter((l) => l.itemId !== id)), []);
   const clearCart = useCallback(() => setCart([]), []);
 
   const value = useMemo(
     () => ({
       cart,
+      qtyOf,
+      setQty,
       toggle,
       remove,
       clearCart,
@@ -200,6 +230,8 @@ export function StudentProvider({ children }: { children: ReactNode }) {
     }),
     [
       cart,
+      qtyOf,
+      setQty,
       toggle,
       remove,
       clearCart,

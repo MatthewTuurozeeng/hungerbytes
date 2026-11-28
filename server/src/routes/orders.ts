@@ -25,7 +25,7 @@ export const orders = new Hono<AppEnv>()
   .post("/", async (c) => {
     const parsed = OrderBody.safeParse(await c.req.json().catch(() => null));
     if (!parsed.success) return c.json({ error: "invalid_request" }, 400);
-    const result = await getHallmark(c.env).confirmOrder(c.get("user")!.id, parsed.data.itemIds);
+    const result = await getHallmark(c.env).confirmOrder(c.get("user")!.id, parsed.data.items);
     if (!result.ok) {
       const { error, itemId, balancePesewas } = result;
       return c.json({ error, itemId, balancePesewas }, STATUS[error]);
@@ -56,7 +56,7 @@ export const orders = new Hono<AppEnv>()
   .patch("/current", async (c) => {
     const parsed = OrderBody.safeParse(await c.req.json().catch(() => null));
     if (!parsed.success) return c.json({ error: "invalid_request" }, 400);
-    const result = await getHallmark(c.env).editOrder(c.get("user")!.id, parsed.data.itemIds);
+    const result = await getHallmark(c.env).editOrder(c.get("user")!.id, parsed.data.items);
     if (!result.ok) {
       const { error, itemId, balancePesewas } = result;
       return c.json({ error, itemId, balancePesewas }, STATUS[error]);

@@ -3,7 +3,7 @@ import { FoodImage } from "../../ui/food/FoodImage";
 
 /**
  * A dish on the counter's tile grid (C4 walk-up, C2 edit order): photo, name,
- * price and portions left. `badge` marks it as in the order (×2, ✓); a number
+ * price and portions left. `badge` marks it as in the order (×2); a number
  * key shortcut shows in the corner.
  */
 export function DishTile({
@@ -12,7 +12,6 @@ export function DishTile({
   badge,
   shortcut,
   disabled,
-  pressed,
   onClick,
 }: {
   item: MenuTodayItem;
@@ -21,8 +20,6 @@ export function DishTile({
   badge?: string;
   shortcut?: number;
   disabled: boolean;
-  /** For a toggle (C2 edit): whether the dish is in the order. */
-  pressed?: boolean;
   onClick(): void;
 }) {
   const out = item.soldOut || item.left === 0;
@@ -30,7 +27,6 @@ export function DishTile({
     <button
       onClick={onClick}
       disabled={disabled}
-      aria-pressed={pressed}
       aria-keyshortcuts={shortcut ? String(shortcut) : undefined}
       className={`relative flex w-full flex-col gap-1 rounded-card border-[1.5px] bg-surface p-2 text-left focus-visible:outline-2 focus-visible:outline-info disabled:opacity-50 ${
         badge ? "border-ink" : "border-line"
