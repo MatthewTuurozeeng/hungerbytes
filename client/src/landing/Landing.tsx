@@ -2,6 +2,13 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Link } from "react-router";
 import { FoodArt } from "../ui/food/FoodArt";
 import { BrandName } from "../ui/BrandName";
+import avif1280 from "./hero/hallmark-1280.avif";
+import jpg1280 from "./hero/hallmark-1280.jpg";
+import webp1280 from "./hero/hallmark-1280.webp";
+import avif1920 from "./hero/hallmark-1920.avif";
+import webp1920 from "./hero/hallmark-1920.webp";
+import avif768 from "./hero/hallmark-768.avif";
+import webp768 from "./hero/hallmark-768.webp";
 
 /**
  * The public landing page at "/" for anyone signed out. Signed-in students
@@ -106,14 +113,6 @@ function SectionTitle({
 const ctaBase =
   "inline-flex min-h-12 items-center justify-center gap-2 rounded-button px-6 text-body font-bold transition " +
   "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-info";
-
-function PrimaryCta({ children, to = "/login" }: { children: ReactNode; to?: string }) {
-  return (
-    <Link to={to} className={`${ctaBase} bg-ink text-on-dark hover:bg-ink/90`}>
-      {children}
-    </Link>
-  );
-}
 
 /* ---------------------------------------------------------------------------
  * Header
@@ -314,51 +313,108 @@ function MenuIcon({ open }: { open: boolean }) {
  * Hero
  * ------------------------------------------------------------------------- */
 
+/**
+ * Students queuing at the Hallmark counter, behind the hero. AVIF, then WebP,
+ * then JPEG, each in three widths: the browser takes the lightest it can show
+ * sharply. The photo is a wide strip. On phones and tablets it fills the hero,
+ * cropped to the queue. On large screens it would have to be blown up to fill
+ * the hero's height, so instead the whole strip sits sharp along the bottom,
+ * and a blurred copy fills the space behind it.
+ */
+function HallmarkPhoto({ sizes, className }: { sizes: string; className: string }) {
+  return (
+    <picture>
+      <source
+        type="image/avif"
+        srcSet={`${avif768} 768w, ${avif1280} 1280w, ${avif1920} 1920w`}
+        sizes={sizes}
+      />
+      <source
+        type="image/webp"
+        srcSet={`${webp768} 768w, ${webp1280} 1280w, ${webp1920} 1920w`}
+        sizes={sizes}
+      />
+      <img
+        src={jpg1280}
+        alt=""
+        width={1920}
+        height={600}
+        fetchPriority="high"
+        decoding="async"
+        className={`hero-photo ${className}`}
+      />
+    </picture>
+  );
+}
+
 function Hero() {
   return (
-    <section aria-labelledby="hero-title" className="relative overflow-hidden">
-      {/* Soft plate-coloured glow behind the phone. */}
+    <section
+      aria-labelledby="hero-title"
+      className="relative isolate overflow-hidden bg-ink text-on-dark"
+    >
+      <HallmarkPhoto
+        sizes="(min-width: 1024px) 768px, (max-aspect-ratio: 4/3) 1920px, 100vw"
+        className="absolute inset-0 size-full object-cover object-[22%_50%] md:object-[40%_50%] lg:scale-110 lg:blur-2xl"
+      />
+      <div aria-hidden className="absolute inset-x-0 bottom-0 hidden lg:block">
+        <HallmarkPhoto
+          sizes="100vw"
+          className="block h-auto w-full [mask-image:linear-gradient(to_bottom,transparent,black_30%)]"
+        />
+      </div>
+      {/* Ink over the photo: deepest behind the words, lighter where the phone floats. */}
       <div
         aria-hidden
-        className="pointer-events-none absolute top-[-10%] right-[-20%] size-[720px] rounded-full bg-plate/60 blur-3xl md:right-[-8%]"
+        className="absolute inset-0 bg-[linear-gradient(180deg,rgba(30,43,38,0.88)_0%,rgba(30,43,38,0.72)_55%,rgba(30,43,38,0.55)_100%)] md:bg-[linear-gradient(90deg,rgba(30,43,38,0.92)_0%,rgba(30,43,38,0.78)_42%,rgba(30,43,38,0.35)_100%)] lg:bg-[linear-gradient(90deg,rgba(30,43,38,0.9)_0%,rgba(30,43,38,0.6)_45%,rgba(30,43,38,0.2)_100%)]"
       />
-      <Container className="relative grid items-center gap-14 py-16 md:grid-cols-[1.05fr_1fr] md:py-24">
+      {/* The photo melts into the cream page below. */}
+      <div
+        aria-hidden
+        className="absolute inset-x-0 bottom-0 h-24 bg-gradient-to-b from-transparent to-app"
+      />
+      <Container className="relative grid min-h-[calc(100svh-4rem)] items-center gap-14 pt-14 pb-28 md:min-h-[640px] md:grid-cols-[1.05fr_1fr] md:pt-20 md:pb-32 lg:min-h-[720px]">
         <div className="flex flex-col gap-6">
-          <span className="inline-flex w-fit items-center gap-2 rounded-chip border border-line bg-surface px-3 py-1.5 text-caption font-semibold text-ink/80">
-            <span className="size-2 rounded-full bg-good" aria-hidden />
+          <span className="hero-in inline-flex w-fit items-center gap-2 rounded-chip border border-white/25 bg-white/10 px-3 py-1.5 text-caption font-semibold text-white backdrop-blur-md">
+            <span className="relative flex size-2" aria-hidden>
+              <span className="absolute inset-0 rounded-full bg-[#7FD39B] motion-safe:animate-ping" />
+              <span className="relative size-2 rounded-full bg-[#7FD39B]" />
+            </span>
             Hallmark Cafeteria · Ashesi University
           </span>
           <h1
             id="hero-title"
-            className="font-display text-[44px] leading-[1.02] font-bold tracking-tight md:text-[64px]"
+            className="hero-in font-display text-[44px] leading-[1.02] font-bold tracking-tight text-balance drop-shadow-[0_2px_16px_rgba(0,0,0,0.35)] md:text-[64px]"
           >
-            Lunch at Hallmark, <span className="text-good">without the line.</span>
+            Lunch at Hallmark, <span className="text-[#9BE0B1]">without the line.</span>
           </h1>
-          <p className="max-w-xl text-[18px] leading-relaxed text-muted">
+          <p className="hero-in max-w-xl text-[18px] leading-relaxed text-white/85">
             Order from your phone, get a 5-digit PIN, and pay with your Meal Plan at the counter.
             Keep studying. We tell you when it's your turn.
           </p>
-          <div className="flex flex-wrap gap-3">
-            <PrimaryCta>
+          <div className="hero-in flex flex-wrap gap-3">
+            <Link to="/login" className={`${ctaBase} bg-app text-ink hover:bg-white`}>
               Log in to order <Arrow />
-            </PrimaryCta>
+            </Link>
             <a
               href="#how-it-works"
-              className={`${ctaBase} border-[1.5px] border-line-strong bg-surface text-ink hover:bg-white`}
+              className={`${ctaBase} border-[1.5px] border-white/40 bg-white/10 text-white backdrop-blur-md hover:bg-white/20`}
             >
               See how it works
             </a>
           </div>
-          <ul className="flex flex-wrap gap-x-6 gap-y-2 pt-2 text-caption font-semibold text-ink/75">
+          <ul className="hero-in flex w-fit flex-wrap gap-x-6 gap-y-2 rounded-card border border-white/15 bg-white/10 px-4 py-3 text-caption font-semibold text-white/90 backdrop-blur-md">
             {["Charged to your Meal Plan", "Nothing to install", "Food held for you"].map((t) => (
               <li key={t} className="flex items-center gap-1.5">
-                <Check className="size-4 text-good" />
+                <Check className="size-4 text-[#9BE0B1]" />
                 {t}
               </li>
             ))}
           </ul>
         </div>
-        <PhoneMockup />
+        <div className="hero-phone text-ink md:-rotate-2 md:transition-transform md:duration-500 md:hover:rotate-0">
+          <PhoneMockup />
+        </div>
       </Container>
     </section>
   );
@@ -368,7 +424,7 @@ function Hero() {
 function PhoneMockup() {
   return (
     <div className="relative mx-auto w-full max-w-[340px]" aria-hidden>
-      <div className="rounded-[44px] bg-ink p-3 shadow-[0_40px_80px_-30px_rgba(30,43,38,0.55)]">
+      <div className="rounded-[44px] bg-ink p-3 shadow-[0_50px_100px_-30px_rgba(0,0,0,0.7)] ring-1 ring-white/20">
         <div className="flex flex-col gap-3 overflow-hidden rounded-[34px] bg-app px-4 pt-4 pb-6">
           <div className="flex items-center justify-between text-[11px] font-semibold">
             <span>12:50 PM</span>
@@ -421,7 +477,7 @@ function PhoneMockup() {
       </div>
 
       {/* The "come now" alert. */}
-      <div className="absolute -bottom-8 -left-4 w-[288px] rounded-2xl border border-line bg-surface/95 p-3 shadow-[0_20px_40px_-18px_rgba(30,43,38,0.45)] backdrop-blur motion-safe:animate-[float_6s_ease-in-out_infinite] md:-left-20">
+      <div className="absolute -bottom-8 -left-4 w-[288px] rounded-2xl border border-line bg-surface/95 p-3 shadow-[0_20px_40px_-18px_rgba(30,43,38,0.45)] backdrop-blur hero-alert md:-left-20">
         <div className="flex items-start gap-3">
           <span className="grid size-9 shrink-0 place-items-center rounded-[10px] bg-brand text-white">
             <Bell className="size-5" />
