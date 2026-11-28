@@ -14,9 +14,8 @@
     {
       "binding": "DB",
       "database_name": "hungerbytes",
-      // Replace with the id printed by `wrangler d1 create hungerbytes` before the first deploy.
-      // Local dev (`wrangler dev`) works with this placeholder.
-      "database_id": "00000000-0000-0000-0000-000000000000",
+      // The production database (`wrangler d1 create hungerbytes`). Local dev uses a local copy.
+      "database_id": "964caaf9-53de-4a7d-995f-a4110cad8879",
       "migrations_dir": "drizzle",
     },
   ],
