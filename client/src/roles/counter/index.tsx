@@ -7,18 +7,20 @@ import { C2Check } from "./C2Check";
 import { C2Edit } from "./C2Edit";
 import { C3Paid } from "./C3Paid";
 import { C4Walkup } from "./C4Walkup";
+import { C6History } from "./C6History";
 
 type Screen =
   | { at: "find"; error?: FindError; key: number }
   | { at: "check"; order: CounterOrder; key?: number }
   | { at: "edit"; order: CounterOrder }
   | { at: "walkup" }
+  | { at: "history" }
   | { at: "paid"; receipt: ChargeReceipt };
 
 /**
  * Counter desktop (C1–C5), keyboard only: PIN → Enter → Enter prints the coupon
  * → Enter for the next order. F4 on C2 edits the order first; F2 on C1 takes a
- * walk-up order (C4), which ends on the same C3. One flow, so the screens are states, not routes.
+ * walk-up order (C4), which ends on the same C3; F6 shows the day's paid orders (C6). One flow, so the screens are states, not routes.
  */
 export default function Counter() {
   const { user } = useSession();
@@ -36,8 +38,11 @@ export default function Counter() {
           error={screen.error}
           onFound={(order) => setScreen({ at: "check", order })}
           onWalkup={() => setScreen({ at: "walkup" })}
+          onHistory={() => setScreen({ at: "history" })}
         />
       );
+    case "history":
+      return <C6History onBack={() => setScreen(fresh())} />;
     case "walkup":
       return (
         <C4Walkup

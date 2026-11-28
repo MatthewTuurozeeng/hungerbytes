@@ -5,6 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "tsx scripts/vapid.ts --quiet && wrangler dev --port 8787",
+    "dev:e2e": "tsx scripts/vapid.ts --quiet && wrangler dev --port 8788 --inspector-port 9230 --persist-to .wrangler/e2e",
     "deploy": "wrangler deploy",
     "typecheck": "tsc -p .",
     "test": "vitest run",

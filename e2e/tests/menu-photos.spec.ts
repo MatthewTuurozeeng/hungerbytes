@@ -71,7 +71,7 @@ test.describe("Menu pictures and new dishes", () => {
     await expect(waakye).toContainText("GH₵ 18.50");
     await expect(waakye.locator("img")).toHaveAttribute(
       "src",
-      /\/api\/images\/menu\/test_waakye\?v=1/,
+      /\/api\/images\/menu\/test_waakye\?v=\d+/,
     );
     await waakye.getByRole("button", { name: "Add" }).click();
     await expect(waakye.getByRole("group", { name: /portions$/ })).toBeVisible();
@@ -88,11 +88,9 @@ test.describe("Menu pictures and new dishes", () => {
     await akos.getByLabel("Change the photo of Jollof rice").setInputFiles(photo("jollof.png"));
     await expect(akos.getByText("New photo for Jollof rice is on the menu.")).toBeVisible();
 
-    await expect(dish(ama, "Jollof rice").locator("img")).toHaveAttribute(
-      "src",
-      "/api/images/menu/jollof?v=1",
-    );
-    const res = await ama.request.get("/api/images/menu/jollof?v=1");
+    const img = dish(ama, "Jollof rice").locator("img");
+    await expect(img).toHaveAttribute("src", /^\/api\/images\/menu\/jollof\?v=\d+$/);
+    const res = await ama.request.get((await img.getAttribute("src"))!);
     expect(res.headers()["content-type"]).toBe("image/jpeg");
   });
 });

@@ -1,9 +1,13 @@
-import { OrderBody } from "@hungerbytes/core";
-import { and, desc, eq } from "drizzle-orm";
+import { OrderBody, StudentHistoryQuery } from "@hungerbytes/core";
+import { and, desc, eq, lt } from "drizzle-orm";
 import { Hono } from "hono";
 import { accraDate, schema } from "../db";
 import type { AppEnv } from "../env";
 import { getHallmark } from "../hallmark/Hallmark";
+import { forStudent, historyOrders } from "../history";
+
+/** Orders per page of a student's history. */
+const HISTORY_PAGE = 20;
 
 const STATUS = {
   has_open_order: 409,
@@ -51,6 +55,37 @@ export const orders = new Hono<AppEnv>()
       { error: "no_open_order", expiredAt: last?.status === "EXPIRED" ? last.expiredAt : null },
       404,
     );
+  })
+  /**
+   * S8 · Order history: the student's orders, newest first, a page at a time.
+   * `nextBefore` asks for the page after (null at the end).
+   */
+  .get("/history", async (c) => {
+    const query = StudentHistoryQuery.safeParse(c.req.query());
+    if (!query.success) return c.json({ error: "invalid_request" }, 400);
+    const userId = c.get("user")!.id;
+    const { before } = query.data;
+    const page = await historyOrders(
+      c.get("db"),
+      and(
+        eq(schema.orders.userId, userId),
+        before ? lt(schema.orders.confirmedAt, before) : undefined,
+      )!,
+      HISTORY_PAGE,
+    );
+    return c.json({
+      orders: page.map(forStudent),
+      nextBefore: page.length === HISTORY_PAGE ? page.at(-1)!.confirmedAt : null,
+    });
+  })
+  /** S9 · One of the student's orders. Another student's order is not found. */
+  .get("/history/:id", async (c) => {
+    const [order] = await historyOrders(
+      c.get("db"),
+      and(eq(schema.orders.id, c.req.param("id")), eq(schema.orders.userId, c.get("user")!.id))!,
+    );
+    if (!order) return c.json({ error: "not_found" }, 404);
+    return c.json({ order: forStudent(order) });
   })
   /** Edit the items (S6): same PIN, same ticket, same place in the queue. */
   .patch("/current", async (c) => {

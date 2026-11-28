@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { BASE } from "./helpers";
 
 test.describe("Landing page", () => {
   test("signed out, / shows the landing page and leads to log in", async ({ page }) => {
@@ -58,7 +59,7 @@ test.describe("Landing page", () => {
   }) => {
     const context = await browser.newContext({ viewport: { width: 1280, height: 800 } });
     const page = await context.newPage();
-    await page.goto("http://localhost:5173/");
+    await page.goto(`${BASE}/`);
     const nav = page.getByRole("navigation", { name: "Main" });
     const box = (await nav.boundingBox())!;
     // Centred on the page, whatever the logo and button widths.

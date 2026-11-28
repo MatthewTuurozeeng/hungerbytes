@@ -3,11 +3,11 @@ import { execSync } from "node:child_process";
 import { resetToday } from "./helpers";
 
 /**
- * Security review, in the built app as Cloudflare serves it (wrangler on 8787
+ * Security review, in the built app as Cloudflare serves it (the tests' wrangler on 8788
  * serves client/dist with its _headers file): every page has the security
  * headers, and the Content-Security-Policy breaks nothing.
  */
-const PROD = "http://localhost:8787";
+const PROD = "http://localhost:8788";
 const root = new URL("../..", import.meta.url).pathname;
 
 test.beforeAll(() => {

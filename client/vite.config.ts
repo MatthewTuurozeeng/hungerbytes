@@ -40,11 +40,17 @@ function wanted(file: string): boolean {
   return file.endsWith(".woff2") && /-latin-(ext-)?\d{3}-/.test(file);
 }
 
+/** Set by the end-to-end tests, which run a second dev server beside `npm run dev`. */
+const e2e = !!process.env.HB_E2E;
+
 export default defineConfig({
+  // Its own pre-bundle cache, so the two dev servers never rewrite each other's.
+  cacheDir: e2e ? "node_modules/.vite-e2e" : undefined,
   plugins: [react(), tailwindcss(), precacheList()],
   server: {
     port: 5173,
     // `npm run dev` runs `wrangler dev` on 8787; ws: true is for /api/live (F4).
-    proxy: { "/api": { target: "http://localhost:8787", ws: true } },
+    // The end-to-end tests (HB_E2E=1) run their own on 8788, with their own database.
+    proxy: { "/api": { target: `http://localhost:${e2e ? 8788 : 8787}`, ws: true } },
   },
 });

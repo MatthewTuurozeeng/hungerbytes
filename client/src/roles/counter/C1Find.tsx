@@ -30,16 +30,18 @@ export const maskedId = (id: string | null) => (id ? `ID ••••${id.slice(
 
 /**
  * C1 · PIN entry. Type the 5 digits and press Enter. F2 takes a walk-up order
- * (C4); F3 finds by name.
+ * (C4); F3 finds by name; F6 opens the history of paid orders (C6).
  * Errors (C5) appear under the field, which keeps the PIN for retyping.
  */
 export function C1Find({
   onFound,
   onWalkup,
+  onHistory,
   error: initialError,
 }: {
   onFound(order: CounterOrder): void;
   onWalkup(): void;
+  onHistory(): void;
   error?: FindError | null;
 }) {
   const [digits, setDigits] = useState("");
@@ -56,6 +58,9 @@ export function C1Find({
     } else if (e.key === "F2") {
       e.preventDefault();
       onWalkup();
+    } else if (e.key === "F6") {
+      e.preventDefault();
+      onHistory();
     }
   });
 
@@ -152,6 +157,9 @@ export function C1Find({
         </Button>
         <Button variant="secondary" onClick={() => setSearching((s) => !s)}>
           Find by name (F3)
+        </Button>
+        <Button variant="secondary" onClick={onHistory}>
+          History (F6)
         </Button>
       </div>
     </main>

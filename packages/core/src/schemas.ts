@@ -54,6 +54,15 @@ export const PinParam = z.object({
     .pipe(z.string().regex(/^\d{5}$/, "PIN is 5 digits")),
 });
 export const NameSearchQuery = z.object({ name: z.string().trim().min(2).max(64) });
+/** GET /counter/history?date=YYYY-MM-DD (Accra date); today when left out. */
+export const CounterHistoryQuery = z.object({
+  date: z
+    .string()
+    .regex(/^\d{4}-\d{2}-\d{2}$/)
+    .optional(),
+});
+/** GET /orders/history?before=…: the student's orders confirmed before this time, newest first. */
+export const StudentHistoryQuery = z.object({ before: z.iso.datetime().optional() });
 /** GET /counter/orders/by-pin/:pin. `typedAt` is when the cashier typed the first digit. */
 export const FindByPinQuery = z.object({ typedAt: z.iso.datetime().optional() });
 

@@ -11,7 +11,7 @@ import { couponOutput, downloadCouponPdf } from "./couponPdf";
  * Send the coupon to the printer, or download it as a PDF when this counter
  * is set to PDF (the demo), and log it either way.
  */
-function print(receipt: ChargeReceipt, counter: string, event: "printed" | "reprint") {
+export function printCoupon(receipt: ChargeReceipt, counter: string, event: "printed" | "reprint") {
   if (couponOutput() === "pdf") downloadCouponPdf(receipt, counter);
   else window.print();
   return api(`/counter/orders/${receipt.orderId}/${event}`, { method: "POST" });
@@ -44,13 +44,13 @@ export function C3Paid({
     shownAt.current ??= Date.now();
     if (printed.current) return; // once, even under StrictMode
     printed.current = true;
-    print(receipt, counter, "printed")
+    printCoupon(receipt, counter, "printed")
       .then(() => setPrinter(`Coupon ${where}.`))
       .catch(() => setPrinter(`Coupon ${where} (not logged: connection problem).`));
   }, [receipt, counter, where]);
 
   function reprint() {
-    print(receipt, counter, "reprint")
+    printCoupon(receipt, counter, "reprint")
       .then(() => setPrinter(`Coupon ${where} again.`))
       .catch(() => setPrinter(`Coupon ${where} again (not logged: connection problem).`));
   }

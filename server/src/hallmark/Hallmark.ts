@@ -1107,7 +1107,7 @@ export class Hallmark extends DurableObject<Env> {
           pricePesewas: body.pricePesewas,
           startingPortions: body.startingPortions,
           sort: sort === 0 ? SECTION_SORT[body.category] : sort,
-          imageVersion: 1,
+          imageVersion: photoVersion(0),
         }),
         this.db.insert(schema.menuImages).values({
           itemId: id,
@@ -1137,6 +1137,7 @@ export class Hallmark extends DurableObject<Env> {
       const entry = this.menu.get(itemId);
       if (!entry) return false;
       const now = new Date().toISOString();
+      const version = photoVersion(entry.imageVersion);
       await this.db.batch([
         this.db
           .insert(schema.menuImages)
@@ -1147,10 +1148,10 @@ export class Hallmark extends DurableObject<Env> {
           }),
         this.db
           .update(schema.menuItems)
-          .set({ imageVersion: entry.imageVersion + 1 })
+          .set({ imageVersion: version })
           .where(eq(schema.menuItems.id, itemId)),
       ]);
-      entry.imageVersion++;
+      entry.imageVersion = version;
       await this.broadcast("all", { t: "menu" });
       return true;
     });
@@ -1439,6 +1440,16 @@ export class Hallmark extends DurableObject<Env> {
 }
 
 /** The URL of a dish's photo; the version makes a new photo a new URL, so caches never serve the old one. */
+/**
+ * A new photo's version: the upload time in seconds, or one more than the last
+ * if that is later. Photos are cached for a year by URL (?v=version), so a
+ * version is never used twice for a dish, even after its photo was cleared
+ * and the count started again; otherwise a phone could keep the old picture.
+ */
+export function photoVersion(previous: number, nowMs = Date.now()): number {
+  return Math.max(previous + 1, Math.floor(nowMs / 1000));
+}
+
 function imageUrl(id: string, version: number): string | null {
   return version > 0 ? `/api/images/menu/${id}?v=${version}` : null;
 }

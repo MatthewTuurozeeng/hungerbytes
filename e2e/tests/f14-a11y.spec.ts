@@ -1,6 +1,14 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Browser, type Page } from "@playwright/test";
-import { addQueueFillers, apiAs, reloadHallmark, resetToday, signedInPage, sql } from "./helpers";
+import {
+  BASE,
+  addQueueFillers,
+  apiAs,
+  reloadHallmark,
+  resetToday,
+  signedInPage,
+  sql,
+} from "./helpers";
 
 /**
  * F14 · Accessibility on every screen, in the state people see it: axe (the
@@ -71,7 +79,7 @@ async function orderAs(username: string, itemIds: string[]) {
 
 async function desk(browser: Browser, username: string) {
   const context = await browser.newContext({
-    baseURL: "http://localhost:5173",
+    baseURL: BASE,
     viewport: { width: 1280, height: 800 },
   });
   const page = await context.newPage();
@@ -100,7 +108,7 @@ test.describe("F14 · accessibility", () => {
     await phoneScreen(page, "S1 error");
   });
 
-  test("student: S2, S3, S4, S5, S5b, S6, S7 and the come-now banner", async ({ browser }) => {
+  test("student: S2–S9, S5b and the come-now banner", async ({ browser }) => {
     addQueueFillers(4);
     sql("UPDATE settings SET value = '0' WHERE key = 'queueTriggerMinutes'");
     await reloadHallmark();
@@ -145,9 +153,22 @@ test.describe("F14 · accessibility", () => {
     await ben.dispose();
     await expect(ama.getByRole("alertdialog", { name: "It's your turn" })).toBeVisible();
     await phoneScreen(ama, "Come-now banner");
+    await ama
+      .getByRole("alertdialog", { name: "It's your turn" })
+      .getByRole("button")
+      .first()
+      .click();
+
+    // Order history: the list (S8) and one order (S9).
+    await ama.goto("/history");
+    await expect(ama.getByRole("list", { name: "Your orders" })).toBeVisible();
+    await phoneScreen(ama, "S8");
+    await ama.getByRole("list", { name: "Your orders" }).getByRole("link").first().click();
+    await expect(ama.getByRole("region", { name: "Payment" })).toBeVisible();
+    await phoneScreen(ama, "S9");
   });
 
-  test("counter: C1, C2, C3, C4 and C5", async ({ browser }) => {
+  test("counter: C1, C2, C3, C4, C5 and C6", async ({ browser }) => {
     const order = await orderAs("ama", ["jollof"]);
     const ben = await desk(browser, "ben");
     const pin = ben.getByLabel("Enter the student's order PIN");
@@ -176,6 +197,19 @@ test.describe("F14 · accessibility", () => {
     await expect(ben.getByRole("heading", { name: "Walk-up order" })).toBeVisible();
     await ben.keyboard.press("1");
     await audit(ben, "C4");
+
+    await ben.keyboard.press("Escape");
+    await expect(pin).toBeFocused();
+    await ben.keyboard.press("F6");
+    const paid = ben.getByRole("region", { name: "Paid orders" });
+    await paid
+      .getByRole("button", { name: /^Order #/ })
+      .first()
+      .click();
+    await expect(ben.getByRole("complementary", { name: "Order details" })).toContainText(
+      "Meal Plan",
+    );
+    await audit(ben, "C6");
   });
 
   test("kitchen K1 and admin A1", async ({ browser }) => {

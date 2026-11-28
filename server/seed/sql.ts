@@ -75,3 +75,29 @@ export async function buildSeedSql(
 
   return out;
 }
+
+/**
+ * The real photos in seed/photos (480 × 480 JPEGs), one per dish. Like the rest
+ * of the seed, they only fill in what is missing: a photo the kitchen has taken
+ * since is kept. A dish shows its photo once its image_version is 1 or more.
+ *
+ * The version comes from the photo's bytes (as a number below 2^31), never a
+ * plain 1: photos are cached by URL for a year, and a reused ?v=1 would show a
+ * phone the picture it cached before.
+ */
+export function buildPhotoSql(photos: { itemId: string; base64: string }[]): string[] {
+  return photos.flatMap(({ itemId, base64 }) => [
+    insert("menu_images", { item_id: itemId, content_type: "image/jpeg", data: base64 }),
+    `UPDATE menu_items SET image_version = ${seedPhotoVersion(base64)} WHERE id = ${q(itemId)} AND image_version = 0;`,
+  ]);
+}
+
+/** FNV-1a of the photo, kept above 2^30 so it never meets a small kitchen count. */
+export function seedPhotoVersion(base64: string): number {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < base64.length; i++) {
+    h ^= base64.charCodeAt(i);
+    h = Math.imul(h, 0x01000193) >>> 0;
+  }
+  return 0x40000000 + (h % 0x3fffffff);
+}

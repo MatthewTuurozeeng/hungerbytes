@@ -5,9 +5,9 @@ import { apiAs, resetToday } from "./helpers";
 /**
  * F14 · The built app on weak Wi-Fi. The service worker only runs in the
  * production build, so this builds the client and opens it from the Worker
- * (wrangler dev on 8787 serves client/dist and the API, as Cloudflare does).
+ * (the tests' wrangler dev on 8788 serves client/dist and the API, as Cloudflare does).
  */
-const PROD = "http://localhost:8787";
+const PROD = "http://localhost:8788";
 const root = new URL("../..", import.meta.url).pathname;
 
 test.describe("F14 · offline", () => {

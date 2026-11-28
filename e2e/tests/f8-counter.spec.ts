@@ -24,6 +24,9 @@ async function counter(browser: Parameters<typeof signedInPage>[0]): Promise<Pag
       (window as unknown as { prints: number }).prints++;
     };
   });
+  // Autofocus needs the window in front, which a test browser may not be: click
+  // the PIN field as the cashier would, so typing goes there.
+  await ben.getByLabel("Enter the student's order PIN").click();
   return ben;
 }
 const prints = (page: Page) =>

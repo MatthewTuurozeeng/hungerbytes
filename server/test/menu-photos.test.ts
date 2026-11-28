@@ -1,7 +1,8 @@
 import { MAX_PHOTO_BYTES, type KitchenItem, type MenuToday } from "@hungerbytes/core";
 import { env } from "cloudflare:workers";
 import { beforeAll, describe, expect, it } from "vitest";
-import { newDishId } from "../src/hallmark/Hallmark";
+import { newDishId, photoVersion } from "../src/hallmark/Hallmark";
+import { seedPhotoVersion } from "../seed/sql";
 import { call, connect, cookieFor, seed } from "./helpers";
 
 beforeAll(seed);
@@ -69,10 +70,10 @@ describe("the kitchen adds a dish", () => {
       pricePesewas: 1800,
       left: 25,
       soldOut: false,
-      imageUrl: "/api/images/menu/waakye?v=1",
+      imageUrl: expect.stringMatching(/^\/api\/images\/menu\/waakye\?v=\d+$/),
     });
     // Students see it with the kitchen's photo from the start.
-    const img = await call("/images/menu/waakye?v=1");
+    const img = await call(waakye!.imageUrl!.slice(4));
     expect(img.status).toBe(200);
     expect(new Uint8Array(await img.arrayBuffer())).toEqual(jpeg(9));
     // Last of the Food section, before the sides.
@@ -133,10 +134,11 @@ describe("dish photos", () => {
     const res = await upload("jollof", jpeg(1));
     expect(res.status).toBe(200);
     let jollof = (await menu()).items.find((i) => i.id === "jollof")!;
-    expect(jollof.imageUrl).toBe("/api/images/menu/jollof?v=1");
+    expect(jollof.imageUrl).toMatch(/^\/api\/images\/menu\/jollof\?v=\d+$/);
+    const first = jollof.imageUrl!;
 
     // Photos are public and cached for good.
-    const img = await call("/images/menu/jollof?v=1");
+    const img = await call(first.slice(4));
     expect(img.status).toBe(200);
     expect(img.headers.get("content-type")).toBe("image/jpeg");
     expect(img.headers.get("cache-control")).toContain("immutable");
@@ -144,8 +146,9 @@ describe("dish photos", () => {
 
     await upload("jollof", jpeg(2));
     jollof = (await menu()).items.find((i) => i.id === "jollof")!;
-    expect(jollof.imageUrl).toBe("/api/images/menu/jollof?v=2");
-    expect(new Uint8Array(await (await call("/images/menu/jollof?v=2")).arrayBuffer())).toEqual(
+    // A new photo is a new URL, so no phone keeps showing the old one.
+    expect(jollof.imageUrl).not.toBe(first);
+    expect(new Uint8Array(await (await call(jollof.imageUrl!.slice(4))).arrayBuffer())).toEqual(
       jpeg(2),
     );
   });
@@ -162,7 +165,28 @@ describe("dish photos", () => {
   it("the photo version is saved with the dish", async () => {
     const row = await env.DB.prepare(
       "SELECT image_version AS v FROM menu_items WHERE id = 'jollof'",
-    ).first();
-    expect(row).toEqual({ v: 2 });
+    ).first<{ v: number }>();
+    const jollof = (await menu()).items.find((i) => i.id === "jollof")!;
+    expect(jollof.imageUrl).toBe(`/api/images/menu/jollof?v=${row!.v}`);
+  });
+});
+
+describe("photo versions never repeat", () => {
+  it("a new photo takes the upload time, or one more than the last", () => {
+    const t = Date.UTC(2026, 10, 28, 12);
+    expect(photoVersion(0, t)).toBe(t / 1000);
+    expect(photoVersion(1, t)).toBe(t / 1000);
+    // Two photos in the same second still differ.
+    expect(photoVersion(t / 1000, t)).toBe(t / 1000 + 1);
+    // After a cleared photo (version 0) the count does not start again at 1.
+    expect(photoVersion(0, t)).not.toBe(1);
+  });
+
+  it("a seeded photo's version comes from its bytes", () => {
+    const a = seedPhotoVersion("abc");
+    expect(a).toBe(seedPhotoVersion("abc"));
+    expect(a).not.toBe(seedPhotoVersion("abd"));
+    expect(a).toBeGreaterThanOrEqual(2 ** 30);
+    expect(a).toBeLessThan(2 ** 31);
   });
 });

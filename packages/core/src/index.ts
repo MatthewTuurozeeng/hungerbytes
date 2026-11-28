@@ -7,3 +7,4 @@ export * from "./queue";
 export * from "./expiry";
 export * from "./schemas";
 export * from "./timing";
+export * from "./history";

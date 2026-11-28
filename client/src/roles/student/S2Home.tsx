@@ -1,5 +1,5 @@
 import { formatGhs, formatPin, isAvailable, isLow, type MenuToday } from "@hungerbytes/core";
-import { useNavigate } from "react-router";
+import { Link, useNavigate } from "react-router";
 import { useMenuToday } from "../../lib/menu";
 import { useSession } from "../../lib/session";
 import { Button, DishRow } from "../../ui";
@@ -34,10 +34,16 @@ export function S2Home() {
   return (
     <main className="screen-phone">
       {/* No balance chip on S2: the card below shows it (fix 2). */}
-      <header>
+      <header className="flex items-center justify-between gap-3">
         <p className="font-display text-bar font-bold">
           <BrandName />
         </p>
+        <Link
+          to="/history"
+          className="inline-flex min-h-11 items-center rounded-button px-2 text-body font-semibold text-info focus-visible:outline-2 focus-visible:outline-info"
+        >
+          Order history
+        </Link>
       </header>
       <h1 className="font-display text-screen font-bold">Hi, {user?.displayName.split(" ")[0]}</h1>
       <p className="text-caption text-muted">Student ID and Meal Plan linked</p>

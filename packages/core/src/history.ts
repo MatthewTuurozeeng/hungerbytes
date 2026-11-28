@@ -1,0 +1,105 @@
+import type { IsoTime, OrderItem, OrderStatus, PaymentMethod, Pesewas } from "./types";
+import { formatGhs } from "./balance";
+
+/**
+ * An order as its history shows it: the student's own (S8, S9) and the
+ * counter's (C6). Prices are those the order was placed at.
+ */
+export interface HistoryOrder {
+  id: string;
+  /** Accra date, "YYYY-MM-DD". */
+  date: string;
+  ticket: number;
+  status: OrderStatus;
+  items: (OrderItem & { name: string })[];
+  totalPesewas: Pesewas;
+  confirmedAt: IsoTime;
+  paidAt: IsoTime | null;
+  cancelledAt: IsoTime | null;
+  expiredAt: IsoTime | null;
+  /** How it was paid; null until it is. */
+  paymentMethod: PaymentMethod | null;
+  /** Taken from the Meal Plan: the total, less any difference paid by cash or MoMo. */
+  mealPlanPesewas: Pesewas;
+  differencePesewas: Pesewas;
+  differenceMethod: "cash" | "momo" | null;
+}
+
+/** On the counter's history: who it was for (null: a walk-up) and who charged it. */
+export interface CounterHistoryOrder extends HistoryOrder {
+  student: { name: string; studentId: string | null } | null;
+  servedBy: string | null;
+}
+
+/** What the counter took in on a day, by how it was paid. */
+export interface HistoryTotals {
+  orders: number;
+  totalPesewas: Pesewas;
+  mealPlanPesewas: Pesewas;
+  /** Walk-ups paid in cash, and Meal Plan differences paid in cash. */
+  cashPesewas: Pesewas;
+  momoPesewas: Pesewas;
+}
+
+/** GET /counter/history: a day's paid orders, newest first, and its totals. */
+export interface CounterHistory {
+  date: string;
+  orders: CounterHistoryOrder[];
+  totals: HistoryTotals;
+}
+
+const METHOD: Record<PaymentMethod, string> = {
+  meal_plan: "Meal Plan",
+  cash: "Cash",
+  momo: "MoMo",
+};
+
+/**
+ * How an order was paid, in a few words: "Meal Plan", "Cash", "MoMo", or
+ * "Meal Plan + Cash GH₵ 5.00" when the balance was too low (fix 13).
+ * Null when it has not been paid.
+ */
+export function paymentLabel(
+  o: Pick<HistoryOrder, "paymentMethod" | "differencePesewas" | "differenceMethod">,
+): string | null {
+  if (!o.paymentMethod) return null;
+  const main = METHOD[o.paymentMethod];
+  if (o.paymentMethod === "meal_plan" && o.differenceMethod && o.differencePesewas > 0) {
+    return `${main} + ${METHOD[o.differenceMethod]} ${formatGhs(o.differencePesewas)}`;
+  }
+  return main;
+}
+
+/** Whether an order was paid at all, in part or whole, this way. For the counter's filter. */
+export function paidWith(
+  o: Pick<HistoryOrder, "paymentMethod" | "differenceMethod" | "differencePesewas">,
+  method: PaymentMethod,
+): boolean {
+  return (
+    o.paymentMethod === method ||
+    (method !== "meal_plan" && o.differenceMethod === method && o.differencePesewas > 0)
+  );
+}
+
+/** The day's takings by method. Only paid orders count. */
+export function historyTotals(orders: readonly HistoryOrder[]): HistoryTotals {
+  const t: HistoryTotals = {
+    orders: 0,
+    totalPesewas: 0,
+    mealPlanPesewas: 0,
+    cashPesewas: 0,
+    momoPesewas: 0,
+  };
+  for (const o of orders) {
+    if (!o.paymentMethod) continue;
+    t.orders++;
+    t.totalPesewas += o.totalPesewas;
+    if (o.paymentMethod === "meal_plan") {
+      t.mealPlanPesewas += o.mealPlanPesewas;
+      if (o.differenceMethod === "cash") t.cashPesewas += o.differencePesewas;
+      if (o.differenceMethod === "momo") t.momoPesewas += o.differencePesewas;
+    } else if (o.paymentMethod === "cash") t.cashPesewas += o.totalPesewas;
+    else t.momoPesewas += o.totalPesewas;
+  }
+  return t;
+}

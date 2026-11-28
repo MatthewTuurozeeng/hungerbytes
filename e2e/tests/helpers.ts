@@ -8,7 +8,10 @@ import {
 import { execSync } from "node:child_process";
 import { DEMO_MENU } from "../../server/seed/data";
 
-export const BASE = "http://localhost:5173";
+/** The tests' own app and database, apart from `npm run dev` (see playwright.config.ts). */
+export const BASE = "http://localhost:5174";
+/** wrangler's option for the tests' database, server/.wrangler/e2e. */
+export const E2E_DB = "--persist-to .wrangler/e2e";
 const root = new URL("../..", import.meta.url).pathname;
 
 /**
@@ -44,7 +47,7 @@ export async function apiAs(username: string) {
 }
 
 /**
- * Start today over in the local database: no orders, every dish back to its
+ * Start today over in the test database: no orders, every dish back to its
  * starting portions and on sale (at its seed price), demo balances and
  * settings restored. Then Hallmark reads it again.
  */
@@ -80,7 +83,7 @@ export async function resetToday() {
     "DELETE FROM sessions WHERE user_id LIKE 'u_fill%'",
     "DELETE FROM users WHERE id LIKE 'u_fill%'",
   ].join("; ");
-  execSync(`npm run db:query:local -w server -- "${statements.replace(/\s+/g, " ")}"`, {
+  execSync(`npm run db:query:local -w server -- "${statements.replace(/\s+/g, " ")}" ${E2E_DB}`, {
     cwd: root,
     stdio: "ignore",
   });
@@ -89,10 +92,10 @@ export async function resetToday() {
   await admin.dispose();
 }
 
-/** Run SQL on the local database and return the rows. */
+/** Run SQL on the test database and return the rows. */
 export function sql<T = Record<string, unknown>>(query: string): T[] {
   const out = execSync(
-    `npx wrangler d1 execute hungerbytes --local --json --command "${query.replace(/\s+/g, " ")}"`,
+    `npx wrangler d1 execute hungerbytes --local ${E2E_DB} --json --command "${query.replace(/\s+/g, " ")}"`,
     { cwd: `${root}server`, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] },
   );
   return (JSON.parse(out) as { results: T[] }[])[0]!.results;

@@ -1,10 +1,13 @@
 import {
   ChargeBody,
+  CounterHistoryQuery,
   FindByPinQuery,
   NameSearchQuery,
   OrderBody,
   PinParam,
   WalkupBody,
+  historyTotals,
+  type CounterHistory,
   type CounterOrder,
 } from "@hungerbytes/core";
 import { and, asc, eq, inArray, sql } from "drizzle-orm";
@@ -12,6 +15,7 @@ import { Hono, type Context } from "hono";
 import { accraDate, schema, type Db } from "../db";
 import type { AppEnv } from "../env";
 import { getHallmark } from "../hallmark/Hallmark";
+import { historyOrders } from "../history";
 import { SimulatedMealPlan } from "../mealplan/SimulatedMealPlan";
 
 const CHARGE_STATUS = {
@@ -100,6 +104,23 @@ export const counter = new Hono<AppEnv>()
       ]);
 
     return c.json({ order: await counterOrder(db, order) });
+  })
+
+  /**
+   * C6 · History: a day's paid orders (today unless `date` is given), last paid
+   * first, each with how it was paid and who charged it, and the day's totals
+   * by Meal Plan, cash and MoMo.
+   */
+  .get("/history", async (c) => {
+    const query = CounterHistoryQuery.safeParse(c.req.query());
+    if (!query.success) return c.json({ error: "invalid_request" }, 400);
+    const date = query.data.date ?? accraDate();
+    const orders = await historyOrders(
+      c.get("db"),
+      and(eq(schema.orders.date, date), inArray(schema.orders.status, ["PAID", "COLLECTED"]))!,
+    );
+    orders.sort((a, b) => (b.paidAt ?? "").localeCompare(a.paidAt ?? "") || b.ticket - a.ticket);
+    return c.json({ date, orders, totals: historyTotals(orders) } satisfies CounterHistory);
   })
 
   /** F3: today's open orders whose student name or ID contains the text. */

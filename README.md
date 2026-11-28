@@ -238,7 +238,7 @@ CANCELLED and EXPIRED return the order's portions to stock.
 | `meal_plan_accounts` | user_id, balance_pesewas |
 | `meal_plan_charges` | id, user_id, order_id **unique**, amount_pesewas, created_at |
 | `menu_items` | id, name, price_pesewas, active, sort, starting_portions, category (`main`, `side`, `drink`), description, image_version (0 = no photo: the app draws the dish) |
-| `menu_images` | item_id, content_type, data (base64 JPEG/PNG/WebP, at most 512 KB; the kitchen tablet shrinks photos to 640 × 640 first), updated_at |
+| `menu_images` | item_id, content_type, data (base64 JPEG/PNG/WebP, at most 512 KB; the kitchen tablet shrinks photos to 640 × 640 first), updated_at. One photo per dish, stored in D1 itself (no file storage). The demo dishes' photos are in `server/seed/photos/<item id>.jpg` and loaded by the seed |
 | `daily_stock` | date, item_id, portions_left, sold_out |
 | `orders` | id, date, ticket, pin, user_id (nullable for walk-up), status, total_pesewas, confirmed_at, called_at, paid_at, cancelled_at, expired_at, payment_method, difference_pesewas, difference_method (cash/MoMo top-up when the balance was too low); `(date, pin)` and `(date, ticket)` **unique** |
 | `order_items` | order_id, item_id, qty (portions, 1–10 for Meal Plan orders; walk-ups up to 20), price_pesewas (for one portion) |
@@ -267,6 +267,8 @@ All routes are under `/api`. Requests and responses are validated with the Zod s
 | `DELETE /orders/current` | student | Cancel |
 | `GET /counter/orders/by-pin/:pin` | counter | Find order + live balance re-check |
 | `GET /counter/orders/search?name=` | counter | Find by name (F3) |
+| `GET /orders/history?before=` · `GET /orders/history/:id` | student | The student's own orders, newest first, 20 a page (`nextBefore` asks for the next); one order. Items, total, status and how it was paid (F16) |
+| `GET /counter/history?date=YYYY-MM-DD` | counter | A day's paid orders (today by default), last paid first: student or walk-up, items, total, payment method, any difference by cash or MoMo, who charged it; and the day's totals by Meal Plan, cash and MoMo (F16) |
 | `PUT /counter/orders/:id/items` | counter | C2 · Edit order: the student at the desk adds or changes items or quantities; same body as `POST /orders`. Stock is taken and returned, the student's phone is updated, the balance is not checked (C2 takes any difference by cash/MoMo) |
 | `POST /counter/orders/:id/charge` | counter | Charge once (idempotent on order ID) + timing log; can remove items or take the difference by cash/MoMo when the balance is too low |
 | `POST /counter/orders/:id/printed` · `POST /counter/orders/:id/reprint` | counter | Log the coupon print / a reprint |
@@ -316,6 +318,10 @@ npm run dev
 
 `npm run dev` runs Vite for the app and `wrangler dev` for the API, with Vite proxying `/api` to Wrangler. Open http://localhost:5173.
 
+**Dish photos.** When the kitchen (K1) or admin uploads a photo, the tablet crops it to a 640 × 640 JPEG and sends it to the API, which keeps it in the D1 table `menu_images` (base64, one row per dish) and adds 1 to the dish's `image_version`. The app shows it from `/api/images/menu/<id>?v=<version>`, and every phone gets it at once through the live socket. Locally that database is a file under `server/.wrangler/state/`; deployed, it is the D1 database on Cloudflare. The photos of the demo menu are kept in git, in `server/seed/photos/<item id>.jpg` (480 × 480): `db:seed:local` / `db:seed:remote` load them for any dish that has no photo yet, and never replace one the kitchen has taken. To change a demo photo for good, replace its file there.
+
+**Tests have their own database.** `npm run e2e` starts its own app on ports 5174 and 8788, with its own database in `server/.wrangler/e2e/`, and you can keep `npm run dev` running meanwhile. The tests reset orders, stock and photos as they go, and never touch the dishes, photos or orders you entered on 5173.
+
 **Demo accounts (local seed data only)**
 
 On your machine every demo account's password is `demo1234`. The deployed app never uses it: `db:seed:remote` gives its accounts a random password (see section 12).
@@ -361,14 +367,14 @@ On your machine every demo account's password is `demo1234`. The deployed app ne
 | `npm run dev:client` | Run only the frontend (Vite, port 5173) |
 | `npm run dev:server` | Run only the backend (Wrangler, port 8787) |
 | `npm test` | Vitest for `core` and `api` |
-| `npm run e2e` | Playwright end-to-end tests |
+| `npm run e2e` | Playwright end-to-end tests (their own app on 5174/8788 and database in `server/.wrangler/e2e`) |
 | `npm run rush` | Run the lunch-rush simulator against local (`npm run dev` running); about 16 minutes |
 | `npm run rush -- --fast` | The same rush 10× faster (about 2 minutes), for a quick check |
 | `npm run rush -- --url https://… --remote` | The rush against a deployed app |
 | `npm run backup` | Export the deployed database to `backups/` (`-- --local` for the local one) |
 | `npm run db:generate -w server` | Generate a migration from the Drizzle schema |
 | `npm run db:migrate:local -w server` / `db:migrate:remote` | Apply migrations |
-| `npm run db:seed:local -w server` / `db:seed:remote` | Load demo data (safe to rerun; only adds what is missing) |
+| `npm run db:seed:local -w server` / `db:seed:remote` | Load demo data and the dish photos in `server/seed/photos` (safe to rerun; only adds what is missing) |
 | `npm run db:query:local -w server "SELECT …"` | Run SQL against the local database |
 | `npm run deploy` | Build the web app and deploy the Worker |
 
@@ -378,7 +384,7 @@ On your machine every demo account's password is `demo1234`. The deployed app ne
 
 Build in this order. Each feature ends with something you can click through and a test that proves it. **Do not start a feature until the one it depends on passes its "done when".**
 
-**Priority:** F0–F9 are the core demo. F10–F13 complete the system. F14–F15 make it production-ready and showable.
+**Priority:** F0–F9 are the core demo. F10–F13 complete the system. F14–F15 make it production-ready and showable. F16 adds order history.
 
 ---
 
@@ -506,7 +512,7 @@ Build in this order. Each feature ends with something you can click through and 
 
 **Goal:** the cashier's flow on the existing desktop, keyboard only. Screens: **C1, C2, C3, C5**.
 
-- C1: big PIN field with autofocus, `inputMode="numeric"`, 5 digits, Enter to find; **F2** walk-up, **F3** find by name; Log out.
+- C1: big PIN field with autofocus, `inputMode="numeric"`, 5 digits, Enter to find; **F2** walk-up, **F3** find by name, **F6** history (F16); Log out.
 - C2: student name and ID, live balance re-check, items with ×n, total, "Check the name with the student before charging". **Esc** back; **Enter** charge, ignored for the first second after C2 opens (fix 10); **F4** edit order.
 - C2 · Edit order (F4): for the student at the desk who wants to add or change something (a second chicken thigh, another water). Dish tiles as on C4 (click or 1–6 adds a portion), the order with **−** and **×** on each line, new total and the balance; **Enter** saves through `PUT /counter/orders/:id/items` and returns to C2 with the new items, **Esc** leaves it unchanged. The student's phone shows the new items.
 - `POST /counter/orders/:id/charge`: `SimulatedMealPlan.charge(userId, orderId, amount)`. The unique `order_id` on `meal_plan_charges` makes a second charge impossible. Writes the timing log.
@@ -613,6 +619,20 @@ Build in this order. Each feature ends with something you can click through and 
 - Production deploy, seed production with demo data, run the showcase script (section 14) once end to end.
 
 **Done when:** the rush simulator passes three times in a row on the deployed app, and the showcase script runs without a hitch.
+
+---
+
+### F16 · Order history
+
+**Goal:** students can look back at what they ordered and paid; the counter keeps a record of every order it charged, with how it was paid. Screens: **S8, S9, C6**.
+
+- S8 · Order history (`/history`, "Order history" at the top of S2): every order the student placed, newest first, 20 at a time ("Show older orders"). Each row: day, time, ticket, status (Paid, Cancelled, Expired, In progress), items, total and how it was paid.
+- S9 · One order (`/history/:id`): when it was ordered and paid (or cancelled or expired: "nothing was charged"), each item with ×n and its price, the total, and the payment: "Meal Plan", or "Meal Plan + MoMo GH₵ 8.00" with the split. An open order links to S5. Another student's order is not found.
+- C6 · History (**F6** on C1): a day's paid orders (today, or any day from the date field), last paid first: time, ticket, student and ID or **Walk-up**, items, total, **paid with** (Meal Plan, Cash, MoMo, or Meal Plan + Cash/MoMo for a difference), **served by**. Totals for the day: orders, Meal Plan, Cash (walk-ups and differences) and MoMo. Filter by method, search by name, student ID or ticket. Click an order (or **↑ ↓**) for its details and coupon; **F5** reprints it (or downloads the PDF again). **Esc** back to C1.
+- No new tables: `orders` already keeps the payment method and any difference, and the timing log's `charged` row says who charged it. A payment method is shown only once the order is paid (a student's order says `meal_plan` from the start).
+- Rules in `packages/core/src/history.ts` (`paymentLabel`, `paidWith`, `historyTotals`); the query in `server/src/history.ts` reads items and cashiers by joining the same filter, so a busy day never passes D1's 100 bound parameters.
+
+**Done when:** after a Meal Plan order with a MoMo difference and a cash walk-up, the student sees "Meal Plan + MoMo GH₵ 8.00" on S8 and S9, and C6 shows both orders with Meal Plan, Cash and MoMo totals and reprints the coupon (`server/test/history.test.ts`, `e2e/tests/history.spec.ts`).
 
 ---
 
