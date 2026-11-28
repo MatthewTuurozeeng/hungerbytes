@@ -371,9 +371,9 @@ function PhoneMockup() {
       <div className="rounded-[44px] bg-ink p-3 shadow-[0_40px_80px_-30px_rgba(30,43,38,0.55)]">
         <div className="flex flex-col gap-3 overflow-hidden rounded-[34px] bg-app px-4 pt-4 pb-6">
           <div className="flex items-center justify-between text-[11px] font-semibold">
-            <span>12:18</span>
+            <span>1:30 PM</span>
             <span className="h-5 w-20 rounded-full bg-ink" />
-            <span>5G</span>
+            <span>4G</span>
           </div>
           <div className="flex items-center justify-between">
             <p className="font-display text-[18px] font-bold">Order confirmed</p>
@@ -433,7 +433,7 @@ function PhoneMockup() {
             </p>
             <p className="text-[13px] leading-snug font-semibold">3 people left. Come now.</p>
             <p className="text-[12px] leading-snug text-muted">
-              Held until 12:44 · PIN <span className="whitespace-nowrap">482 19</span>
+              Held until 1:15 PM · PIN <span className="whitespace-nowrap">482 19</span>
             </p>
           </div>
         </div>
@@ -551,7 +551,7 @@ function ForStudents() {
           eyebrow="For Meal Plan students"
           title={
             <>
-              Built for the 12:30 rush, <br className="hidden md:block" />
+              Built for the 1:00 PM rush, <br className="hidden md:block" />
               not the brochure.
             </>
           }
@@ -808,7 +808,7 @@ function ClosingCta() {
                 Today's menu is waiting.
               </h2>
               <p className="text-[17px] text-white/85">
-                Log in with your student ID. Your Meal Plan is linked automatically.
+                Log in with your student ID. Meal Plan is linked.
               </p>
             </div>
             <Link
@@ -835,8 +835,8 @@ function SiteFooter() {
           </p>
         </div>
         <div className="flex flex-col gap-1 text-caption text-muted md:items-end">
-          <p>Team HungerBytes · CS 314 Human-Computer Interaction</p>
-          <p>Ashesi University</p>
+          <p>CS 314 Human-Computer Interaction . Ashesi University</p>
+          <p> © 2026 Team HungerBytes. All rights reserved</p>
         </div>
       </Container>
     </footer>
