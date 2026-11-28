@@ -5,6 +5,7 @@ import { useKeys } from "../../lib/keys";
 import { clock } from "../../lib/time";
 import { Button } from "../../ui";
 import { StaffBar } from "../../ui/StaffBar";
+import { couponOutput, setCouponOutput, type CouponOutput } from "./couponPdf";
 
 interface SearchResult {
   id: string;
@@ -80,7 +81,9 @@ export function C1Find({
 
   return (
     <main className="screen-desk">
-      <StaffBar title="Counter" />
+      <StaffBar title="Counter">
+        <CouponOutputSwitch />
+      </StaffBar>
 
       <form onSubmit={submit} className="flex flex-col gap-3">
         <label htmlFor="pin" className="text-body font-semibold">
@@ -252,5 +255,36 @@ function NameSearch({ onPick, onClose }: { onPick(r: SearchResult): void; onClos
         </ul>
       )}
     </section>
+  );
+}
+
+/**
+ * Printer or PDF for the coupon. C3 downloads the coupon
+ * instead of opening the print dialog. Remembered on this machine.
+ */
+function CouponOutputSwitch() {
+  const [output, setOutput] = useState<CouponOutput>(couponOutput);
+  const choose = (o: CouponOutput) => {
+    setCouponOutput(o);
+    setOutput(o);
+    document.getElementById("pin")?.focus(); // back to typing PINs
+  };
+  return (
+    <div role="group" aria-label="Coupon output" className="flex items-center gap-2">
+      <span className="text-caption text-muted">Coupon:</span>
+      {(["printer", "pdf"] as const).map((o) => (
+        <button
+          key={o}
+          type="button"
+          aria-pressed={output === o}
+          onClick={() => choose(o)}
+          className={`min-h-9 rounded-button border-[1.5px] px-3 text-caption font-bold focus-visible:outline-2 focus-visible:outline-info ${
+            output === o ? "border-good bg-good-tint text-good" : "border-line-strong bg-surface"
+          }`}
+        >
+          {o === "printer" ? "Printer" : "PDF"}
+        </button>
+      ))}
+    </div>
   );
 }

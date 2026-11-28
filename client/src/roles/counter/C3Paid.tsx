@@ -5,11 +5,16 @@ import { useKeys } from "../../lib/keys";
 import { Button, Chip } from "../../ui";
 import { ENTER_GRACE_MS } from "./C2Check";
 import { Coupon } from "./Coupon";
+import { couponOutput, downloadCouponPdf } from "./couponPdf";
 
-/** Send the coupon to the printer and log it. */
-function print(orderId: string, event: "printed" | "reprint") {
-  window.print();
-  return api(`/counter/orders/${orderId}/${event}`, { method: "POST" });
+/**
+ * Send the coupon to the printer, or download it as a PDF when this counter
+ * is set to PDF (the demo), and log it either way.
+ */
+function print(receipt: ChargeReceipt, counter: string, event: "printed" | "reprint") {
+  if (couponOutput() === "pdf") downloadCouponPdf(receipt, counter);
+  else window.print();
+  return api(`/counter/orders/${receipt.orderId}/${event}`, { method: "POST" });
 }
 
 /**
@@ -29,21 +34,25 @@ export function C3Paid({
   const printed = useRef(false);
   /** A second quick Enter from C2 must not skip past this screen. */
   const shownAt = useRef<number | null>(null);
-  const [printer, setPrinter] = useState("Sending the coupon to the printer…");
+  const pdf = couponOutput() === "pdf";
+  const where = pdf ? `saved as coupon-${receipt.ticket}.pdf` : "sent to printer";
+  const [printer, setPrinter] = useState(
+    pdf ? "Saving the coupon as a PDF…" : "Sending the coupon to the printer…",
+  );
 
   useEffect(() => {
     shownAt.current ??= Date.now();
     if (printed.current) return; // once, even under StrictMode
     printed.current = true;
-    print(receipt.orderId, "printed")
-      .then(() => setPrinter("Coupon sent to printer."))
-      .catch(() => setPrinter("Coupon sent to printer (not logged: connection problem)."));
-  }, [receipt.orderId]);
+    print(receipt, counter, "printed")
+      .then(() => setPrinter(`Coupon ${where}.`))
+      .catch(() => setPrinter(`Coupon ${where} (not logged: connection problem).`));
+  }, [receipt, counter, where]);
 
   function reprint() {
-    print(receipt.orderId, "reprint")
-      .then(() => setPrinter("Coupon sent to printer again."))
-      .catch(() => setPrinter("Coupon sent again (not logged: connection problem)."));
+    print(receipt, counter, "reprint")
+      .then(() => setPrinter(`Coupon ${where} again.`))
+      .catch(() => setPrinter(`Coupon ${where} again (not logged: connection problem).`));
   }
 
   useKeys((e) => {
@@ -83,12 +92,14 @@ export function C3Paid({
             {printer}
           </p>
           <p className="text-caption text-muted">
-            If the coupon didn't come out, check the printer and press F5 to reprint.
+            {pdf
+              ? "Demo: no printer is used. Press F5 to download the coupon again."
+              : "If the coupon didn't come out, check the printer and press F5 to reprint."}
           </p>
           <div className="flex gap-3">
             <Button onClick={onNext}>Next order ↵</Button>
             <Button variant="secondary" onClick={reprint}>
-              Reprint coupon (F5)
+              {pdf ? "Download coupon again (F5)" : "Reprint coupon (F5)"}
             </Button>
           </div>
         </div>

@@ -140,3 +140,84 @@ test.describe("F8 · counter: find, check, charge, print", () => {
     await expect(ben.getByLabel("Coupon preview")).not.toContainText("Boiled egg");
   });
 });
+
+test.describe("F8 · coupon as a PDF (demo), and the full amount at the counter", () => {
+  test.beforeEach(resetToday);
+
+  test("dish, drink, water, paper bag and plate are all charged; the coupon downloads as a PDF, nothing is printed", async ({
+    browser,
+  }) => {
+    // GH₵ 15 + 8 + 2 + 2 + 2 = GH₵ 29.00
+    const ama = await orderAs("ama", ["jollof", "coke", "water_small", "paper_bag", "plate"]);
+    const ben = await counter(browser);
+
+    // Switch this counter to PDF; it is remembered across a reload.
+    await ben.getByRole("button", { name: "PDF (demo)" }).click();
+    await expect(ben.getByRole("button", { name: "PDF (demo)" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    await expect(ben.getByLabel("Enter the student's order PIN")).toBeFocused();
+    await ben.reload();
+    await ben.evaluate(() => {
+      (window as unknown as { prints: number }).prints = 0;
+      window.print = () => {
+        (window as unknown as { prints: number }).prints++;
+      };
+    });
+    await expect(ben.getByRole("button", { name: "PDF (demo)" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+
+    await ben.keyboard.type(ama.pin);
+    await ben.keyboard.press("Enter");
+    const items = ben.getByRole("region", { name: "Items" });
+    for (const name of ["Jollof rice", "Coca-Cola", "Water 0.5 L", "Paper bag", "Plate"]) {
+      await expect(items).toContainText(`${name} ×1`);
+    }
+    await expect(items).toContainText(/Total\s*GH₵ 29\.00/);
+    const charge = ben.getByRole("button", { name: "Charge GH₵ 29.00 and print coupon ↵" });
+    await expect(charge).toBeVisible();
+
+    const download = ben.waitForEvent("download");
+    await ben.waitForTimeout(1000);
+    await ben.keyboard.press("Enter");
+    await expect(ben.getByText("Meal Plan charged GH₵ 29.00")).toBeVisible();
+    await expect(ben.getByText(/New balance: GH₵ 1\.00/)).toBeVisible();
+
+    const file = await download;
+    const ticket = sql<{ ticket: number }>(`SELECT ticket FROM orders WHERE id = '${ama.id}'`)[0]!
+      .ticket;
+    expect(file.suggestedFilename()).toBe(`coupon-${ticket}.pdf`);
+    const stream = await file.createReadStream();
+    let pdf = "";
+    for await (const chunk of stream) pdf += String(chunk);
+    expect(pdf.startsWith("%PDF-1.4")).toBe(true);
+    expect(pdf).toContain("(HALLMARK COUPON)");
+    expect(pdf).toContain("(Paper bag \\3271) Tj"); // "×" in WinAnsi
+    expect(pdf).toContain("(Coca-Cola \\3271) Tj");
+    await expect(ben.getByText(`Coupon saved as coupon-${ticket}.pdf.`)).toBeVisible();
+    expect(await prints(ben)).toBe(0);
+
+    // The Meal Plan was charged the whole order, takeout and drinks included.
+    expect(
+      sql<{ amount_pesewas: number }>(
+        `SELECT amount_pesewas FROM meal_plan_charges WHERE order_id = '${ama.id}'`,
+      ),
+    ).toEqual([{ amount_pesewas: 2900 }]);
+    await expect
+      .poll(() =>
+        sql<{ event: string }>(
+          `SELECT event FROM timing_log WHERE order_id = '${ama.id}' ORDER BY id`,
+        ).map((r) => r.event),
+      )
+      .toEqual(["pin_typed", "found", "charged", "printed"]);
+
+    // F5 downloads it again, still without printing.
+    const again = ben.waitForEvent("download");
+    await ben.keyboard.press("F5");
+    expect((await again).suggestedFilename()).toBe(`coupon-${ticket}.pdf`);
+    expect(await prints(ben)).toBe(0);
+  });
+});
