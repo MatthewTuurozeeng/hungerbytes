@@ -371,7 +371,7 @@ function PhoneMockup() {
       <div className="rounded-[44px] bg-ink p-3 shadow-[0_40px_80px_-30px_rgba(30,43,38,0.55)]">
         <div className="flex flex-col gap-3 overflow-hidden rounded-[34px] bg-app px-4 pt-4 pb-6">
           <div className="flex items-center justify-between text-[11px] font-semibold">
-            <span>1:30 PM</span>
+            <span>12:50 PM</span>
             <span className="h-5 w-20 rounded-full bg-ink" />
             <span>4G</span>
           </div>
@@ -835,8 +835,8 @@ function SiteFooter() {
           </p>
         </div>
         <div className="flex flex-col gap-1 text-caption text-muted md:items-end">
-          <p>CS 314 Human-Computer Interaction . Ashesi University</p>
-          <p> © 2026 Team HungerBytes. All rights reserved</p>
+          <p>CS 314 Human-Computer Interaction · Ashesi University</p>
+          <p>© 2026 Team HungerBytes. All rights reserved.</p>
         </div>
       </Container>
     </footer>
