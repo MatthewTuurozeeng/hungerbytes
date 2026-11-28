@@ -152,8 +152,8 @@ test.describe("F8 · coupon as a PDF (demo), and the full amount at the counter"
     const ben = await counter(browser);
 
     // Switch this counter to PDF; it is remembered across a reload.
-    await ben.getByRole("button", { name: "PDF (demo)" }).click();
-    await expect(ben.getByRole("button", { name: "PDF (demo)" })).toHaveAttribute(
+    await ben.getByRole("button", { name: "PDF", exact: true }).click();
+    await expect(ben.getByRole("button", { name: "PDF", exact: true })).toHaveAttribute(
       "aria-pressed",
       "true",
     );
@@ -165,7 +165,7 @@ test.describe("F8 · coupon as a PDF (demo), and the full amount at the counter"
         (window as unknown as { prints: number }).prints++;
       };
     });
-    await expect(ben.getByRole("button", { name: "PDF (demo)" })).toHaveAttribute(
+    await expect(ben.getByRole("button", { name: "PDF", exact: true })).toHaveAttribute(
       "aria-pressed",
       "true",
     );
@@ -197,6 +197,8 @@ test.describe("F8 · coupon as a PDF (demo), and the full amount at the counter"
     expect(pdf).toContain("(HALLMARK COUPON)");
     expect(pdf).toContain("(Paper bag \\3271) Tj"); // "×" in WinAnsi
     expect(pdf).toContain("(Coca-Cola \\3271) Tj");
+    expect(pdf).toContain(`(Order ID ${ama.id}) Tj`);
+    expect(pdf).toContain("(Student ID 51232026) Tj");
     await expect(ben.getByText(`Coupon saved as coupon-${ticket}.pdf.`)).toBeVisible();
     expect(await prints(ben)).toBe(0);
 
@@ -219,5 +221,74 @@ test.describe("F8 · coupon as a PDF (demo), and the full amount at the counter"
     await ben.keyboard.press("F5");
     expect((await again).suggestedFilename()).toBe(`coupon-${ticket}.pdf`);
     expect(await prints(ben)).toBe(0);
+  });
+});
+
+test.describe("F8 · counter edits an order at the desk", () => {
+  test.beforeEach(resetToday);
+
+  test("F4 adds a drink and a paper bag; Ama's phone shows them; the coupon has the order and student IDs", async ({
+    browser,
+  }) => {
+    const amaPhone = await signedInPage(browser, "ama");
+    await amaPhone.goto("/menu");
+    await amaPhone
+      .getByRole("listitem")
+      .filter({ hasText: "Jollof rice" })
+      .getByRole("button", { name: "Add" })
+      .click();
+    await amaPhone.getByRole("button", { name: /1 item · GH₵ 15\.00 · Review/ }).click();
+    await amaPhone.getByRole("button", { name: "Confirm order" }).click();
+    await expect(amaPhone).toHaveURL("/order");
+    const { id, pin } = sql<{ id: string; pin: string }>(
+      "SELECT id, pin FROM orders WHERE user_id = 'u_ama'",
+    )[0]!;
+
+    const ben = await counter(browser);
+    await ben.keyboard.type(pin);
+    await ben.keyboard.press("Enter");
+    await expect(ben.getByRole("button", { name: /Charge GH₵ 15\.00/ })).toBeVisible();
+
+    // F4 → edit: add a Coca-Cola and a paper bag, take nothing off.
+    await ben.keyboard.press("F4");
+    await expect(ben.getByRole("heading", { name: /Edit order #\d+/ })).toBeVisible();
+    const dishes = ben.getByRole("region", { name: "Dishes" });
+    await dishes.getByRole("button", { name: /Coca-Cola/ }).click();
+    await dishes.getByRole("button", { name: /Paper bag/ }).click();
+    const summary = ben.getByRole("complementary", { name: "Order" });
+    await expect(summary).toContainText("Coca-Cola ×1 · new");
+    await expect(summary).toContainText(/New total\s*GH₵ 25\.00/);
+    await ben.keyboard.press("Enter");
+
+    // Back on C2 with the new items and total; a quick Enter must not charge.
+    const items = ben.getByRole("region", { name: "Items" });
+    await expect(items).toContainText("Coca-Cola ×1");
+    await expect(items).toContainText("Paper bag ×1");
+    await expect(items).toContainText(/Total\s*GH₵ 25\.00/);
+    expect(
+      sql<{ total_pesewas: number }>(`SELECT total_pesewas FROM orders WHERE id = '${id}'`),
+    ).toEqual([{ total_pesewas: 2500 }]);
+
+    // Ama's phone shows the new items without a reload.
+    await expect(amaPhone.getByText("Coca-Cola")).toBeVisible();
+    await expect(amaPhone.getByText("Paper bag")).toBeVisible();
+
+    // Esc on the edit screen changes nothing.
+    await ben.keyboard.press("F4");
+    await ben
+      .getByRole("region", { name: "Dishes" })
+      .getByRole("button", { name: /Malta/ })
+      .click();
+    await ben.keyboard.press("Escape");
+    await expect(items).not.toContainText("Malta");
+
+    await ben.waitForTimeout(1000);
+    await ben.keyboard.press("Enter");
+    await expect(ben.getByText("Meal Plan charged GH₵ 25.00")).toBeVisible();
+    const coupon = ben.getByLabel("Coupon preview");
+    await expect(coupon).toContainText(`Order ID ${id}`);
+    await expect(coupon).toContainText("Student ID 51232026");
+    await expect(coupon).toContainText("Paper bag ×1");
+    await expect.poll(() => prints(ben)).toBe(1);
   });
 });

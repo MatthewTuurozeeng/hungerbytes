@@ -161,7 +161,19 @@ export function StudentProvider({ children }: { children: ReactNode }) {
       return;
     }
     setOrderState((o) =>
-      o ? { ...o, status: m.status, ahead: m.ahead, waitSec: m.waitSec, deadline: m.deadline } : o,
+      o
+        ? {
+            ...o,
+            status: m.status,
+            ahead: m.ahead,
+            waitSec: m.waitSec,
+            deadline: m.deadline,
+            // The counter may have added or changed items (C2 · Edit order).
+            ...(m.items && m.totalPesewas !== undefined
+              ? { items: m.items, totalPesewas: m.totalPesewas }
+              : {}),
+          }
+        : o,
     );
   });
 

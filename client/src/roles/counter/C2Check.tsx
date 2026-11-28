@@ -10,18 +10,50 @@ import { maskedId, type FindError } from "./C1Find";
 export const ENTER_GRACE_MS = 1000;
 
 /**
+ * The order was paid, expired or cancelled while the counter had it open: what
+ * C1 says about it. null for any other error.
+ */
+export function goneError(e: unknown, pin: string): FindError | null {
+  if (!(e instanceof ApiError)) return null;
+  const shown = formatPin(pin);
+  switch (e.code) {
+    case "already_paid":
+      return {
+        title: `PIN ${shown} was already paid at ${clock(String(e.body.paidAt))}`,
+        body: "Nothing more has been charged.",
+      };
+    case "expired":
+      return {
+        title: `Order expired at ${clock(String(e.body.expiredAt))}`,
+        body: "The food was released and nothing was charged. The student can order again.",
+      };
+    case "cancelled":
+    case "not_found":
+      return {
+        title: `PIN ${shown} was cancelled`,
+        body: "The student cancelled this order. Nothing has been charged.",
+      };
+  }
+  return null;
+}
+
+/**
  * C2 · Order check: student, balance (read just now), items and total. Enter
- * charges; Esc goes back. If the balance is too low (fix 13), every item has
+ * charges; Esc goes back; F4 edits the order (the student wants to add or
+ * change something). If the balance is too low (fix 13), every item has
  * Remove, and the difference can be paid by cash or MoMo.
  */
 export function C2Check({
   order,
   onBack,
+  onEdit,
   onPaid,
   onGone,
 }: {
   order: CounterOrder;
   onBack(): void;
+  /** F4 · Edit order: add or change items before charging. */
+  onEdit(): void;
   onPaid(receipt: ChargeReceipt): void;
   /** The order was paid, expired or cancelled meanwhile: back to C1 with this error. */
   onGone(error: FindError): void;
@@ -60,29 +92,11 @@ export function C2Check({
     } catch (e) {
       busyRef.current = false;
       setBusy(false);
-      if (e instanceof ApiError) {
-        const pin = formatPin(order.pin);
-        switch (e.code) {
-          case "already_paid":
-            return onGone({
-              title: `PIN ${pin} was already paid at ${clock(String(e.body.paidAt))}`,
-              body: "Nothing more has been charged.",
-            });
-          case "expired":
-            return onGone({
-              title: `Order expired at ${clock(String(e.body.expiredAt))}`,
-              body: "The food was released and nothing was charged. The student can order again.",
-            });
-          case "cancelled":
-          case "not_found":
-            return onGone({
-              title: `PIN ${pin} was cancelled`,
-              body: "The student cancelled this order. Nothing has been charged.",
-            });
-          case "balance_too_low":
-            setBalance(Number(e.body.balancePesewas));
-            return setError("The balance changed since this screen opened. Check it below.");
-        }
+      const gone = goneError(e, order.pin);
+      if (gone) return onGone(gone);
+      if (e instanceof ApiError && e.code === "balance_too_low") {
+        setBalance(Number(e.body.balancePesewas));
+        return setError("The balance changed since this screen opened. Check it below.");
       }
       setError("The charge didn't go through. Nothing has been charged. Press Enter to try again.");
     }
@@ -92,6 +106,9 @@ export function C2Check({
     if (e.key === "Escape" && !busyRef.current) {
       e.preventDefault();
       onBack();
+    } else if (e.key === "F4" && !busyRef.current) {
+      e.preventDefault();
+      onEdit();
     } else if (e.key === "Enter") {
       // Don't let Enter also "click" a focused button: one charge per press.
       e.preventDefault();
@@ -201,6 +218,9 @@ export function C2Check({
       <div className="flex gap-3">
         <Button variant="secondary" onClick={onBack} disabled={busy}>
           Back (Esc)
+        </Button>
+        <Button variant="secondary" onClick={onEdit} disabled={busy}>
+          Edit order (F4)
         </Button>
         <Button className="flex-1" onClick={charge} disabled={!canCharge || busy} aria-busy={busy}>
           {busy

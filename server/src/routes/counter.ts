@@ -2,6 +2,7 @@ import {
   ChargeBody,
   FindByPinQuery,
   NameSearchQuery,
+  OrderBody,
   PinParam,
   WalkupBody,
   type CounterOrder,
@@ -128,6 +129,31 @@ export const counter = new Hono<AppEnv>()
       .orderBy(asc(schema.orders.ticket))
       .limit(10);
     return c.json({ results });
+  })
+
+  /**
+   * C2 · Edit order: the student at the desk adds or changes items. Takes and
+   * returns stock like S6 and sends the new items to the student's phone.
+   * Answers with the order as C2 shows it, balance read again.
+   */
+  .put("/orders/:id/items", async (c) => {
+    const parsed = OrderBody.safeParse(await c.req.json().catch(() => null));
+    if (!parsed.success) return c.json({ error: "invalid_request" }, 400);
+    const id = c.req.param("id");
+    const result = await getHallmark(c.env).counterEditOrder(id, parsed.data.itemIds);
+    if (!result.ok) {
+      const { error, itemId, paidAt, expiredAt } = result;
+      const status =
+        error === "sold_out" || error === "not_editable"
+          ? 409
+          : error === "unknown_item"
+            ? 400
+            : CHARGE_STATUS[error];
+      return c.json({ error, itemId, paidAt, expiredAt }, status);
+    }
+    const db = c.get("db");
+    const [order] = await db.select().from(schema.orders).where(eq(schema.orders.id, id));
+    return c.json({ order: await counterOrder(db, order!) });
   })
 
   /** C2 → C3: charge the Meal Plan once and mark the order PAID. */

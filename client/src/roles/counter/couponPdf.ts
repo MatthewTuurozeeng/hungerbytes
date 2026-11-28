@@ -27,7 +27,9 @@ export function couponLines(receipt: ChargeReceipt, counter: string) {
   const lines: { text: string; bold?: boolean; size?: number }[] = [
     { text: "HALLMARK COUPON", bold: true, size: 14 },
     { text: `#${receipt.ticket} · ${clock(receipt.paidAt)} · ${counter}` },
+    { text: `Order ID ${receipt.orderId}`, size: 8 },
   ];
+  if (receipt.studentId) lines.push({ text: `Student ID ${receipt.studentId}`, bold: true });
   if (walkup) {
     const how = receipt.paymentMethod === "cash" ? "Cash" : "Mobile money";
     lines.push({ text: `Walk-up · ${how}`, bold: true });

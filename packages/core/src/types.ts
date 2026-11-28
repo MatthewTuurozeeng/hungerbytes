@@ -168,6 +168,8 @@ export interface CounterOrder {
 export interface ChargeReceipt {
   orderId: string;
   ticket: number;
+  /** The student's ID, for the coupon; null for a walk-up. */
+  studentId: string | null;
   /** `qty` is always 1 for Meal Plan orders; walk-ups can buy more (F12). */
   items: (OrderItem & { name: string; qty: number })[];
   /** meal_plan for a student's order; cash or momo for a walk-up (C4). */

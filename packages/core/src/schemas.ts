@@ -1,5 +1,13 @@
 import { z } from "zod";
-import { MENU_CATEGORIES, type IsoTime, type ItemId, type OrderStatus, type Role } from "./types";
+import {
+  MENU_CATEGORIES,
+  type IsoTime,
+  type ItemId,
+  type OrderItem,
+  type OrderStatus,
+  type Pesewas,
+  type Role,
+} from "./types";
 
 /* Request bodies and params for every API route (README section 8). */
 
@@ -121,7 +129,16 @@ export type PushSubscribeBody = z.infer<typeof PushSubscribeBody>;
 
 /* Live messages, server → client over the WebSocket. */
 export type Live =
-  | { t: "order"; status: OrderStatus; ahead: number; waitSec: number; deadline: IsoTime } // student, own order
+  | {
+      t: "order";
+      status: OrderStatus;
+      ahead: number;
+      waitSec: number;
+      deadline: IsoTime;
+      /** Sent while the order is open: the counter may have changed them. */
+      items?: (OrderItem & { name: string })[];
+      totalPesewas?: Pesewas;
+    } // student, own order
   | { t: "called"; pin: string; deadline: IsoTime } // student
   | { t: "stock"; items: { id: ItemId; left: number; soldOut: boolean }[] } // everyone
   | { t: "counter"; waiting: number; called: number } // counter, kitchen

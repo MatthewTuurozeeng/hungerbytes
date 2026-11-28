@@ -57,6 +57,8 @@ describe("POST /api/orders", () => {
       ahead: 0,
       waitSec: 0,
       deadline: order.deadline,
+      items: order.items,
+      totalPesewas: 3000,
     });
     await live.next(
       (m) => m.t === "stock" && m.items.some((i) => i.id === "chicken" && i.left === 29),

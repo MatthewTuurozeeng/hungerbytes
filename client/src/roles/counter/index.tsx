@@ -4,19 +4,21 @@ import { useMenuToday } from "../../lib/menu";
 import { useSession } from "../../lib/session";
 import { C1Find, type FindError } from "./C1Find";
 import { C2Check } from "./C2Check";
+import { C2Edit } from "./C2Edit";
 import { C3Paid } from "./C3Paid";
 import { C4Walkup } from "./C4Walkup";
 
 type Screen =
   | { at: "find"; error?: FindError; key: number }
-  | { at: "check"; order: CounterOrder }
+  | { at: "check"; order: CounterOrder; key?: number }
+  | { at: "edit"; order: CounterOrder }
   | { at: "walkup" }
   | { at: "paid"; receipt: ChargeReceipt };
 
 /**
  * Counter desktop (C1–C5), keyboard only: PIN → Enter → Enter prints the coupon
- * → Enter for the next order. F2 on C1 takes a walk-up order (C4), which ends
- * on the same C3. One flow, so the screens are states, not routes.
+ * → Enter for the next order. F4 on C2 edits the order first; F2 on C1 takes a
+ * walk-up order (C4), which ends on the same C3. One flow, so the screens are states, not routes.
  */
 export default function Counter() {
   const { user } = useSession();
@@ -47,10 +49,23 @@ export default function Counter() {
     case "check":
       return (
         <C2Check
+          key={screen.key}
           order={screen.order}
           onBack={() => setScreen(fresh())}
+          onEdit={() => setScreen({ at: "edit", order: screen.order })}
           onGone={(error) => setScreen(fresh(error))}
           onPaid={(receipt) => setScreen({ at: "paid", receipt })}
+        />
+      );
+    case "edit":
+      return (
+        <C2Edit
+          order={screen.order}
+          today={today}
+          onCancel={() => setScreen({ at: "check", order: screen.order, key: Date.now() })}
+          // A new C2 with the new items and the balance read again.
+          onSaved={(order) => setScreen({ at: "check", order, key: Date.now() })}
+          onGone={(error) => setScreen(fresh(error))}
         />
       );
     case "paid":

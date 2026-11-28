@@ -153,6 +153,17 @@ export type EditResult =
       balancePesewas?: number;
     };
 
+/** The counter changed an order's items (C2 · Edit order). */
+export type CounterEditResult =
+  | { ok: true }
+  | {
+      ok: false;
+      error: CounterError | "not_editable" | "unknown_item" | "sold_out";
+      itemId?: string;
+      paidAt?: string | null;
+      expiredAt?: string | null;
+    };
+
 export type ChargeResult =
   | { ok: true; receipt: ChargeReceipt }
   | {
@@ -718,6 +729,9 @@ export class Hallmark extends DurableObject<Env> {
       ahead: view.ahead,
       waitSec: view.waitSec,
       deadline: view.deadline,
+      // The counter can change the items too, so the phone always gets them.
+      items: view.items,
+      totalPesewas: view.totalPesewas,
     };
   }
 
@@ -733,13 +747,48 @@ export class Hallmark extends DurableObject<Env> {
     await this.ensureToday();
     const order = this.openOrderOf(userId);
     if (!order) return this.noOpenOrder(userId);
+    return this.changeItems(order, itemIds, true);
+  }
 
+  /**
+   * The counter changes an open order's items (C2 · Edit order), when the
+   * student at the desk wants to add or swap something. Same stock rules as
+   * S6; the balance is not checked here, since C2 can take any difference by
+   * cash or MoMo. The student's phone gets the new items.
+   */
+  async counterEditOrder(orderId: string, itemIds: string[]): Promise<CounterEditResult> {
+    return this.exclusive(async () => {
+      await this.ensureToday();
+      await this.expireDue();
+      const order = this.openOrders.get(orderId);
+      if (!order?.userId) return this.notChargeable(orderId);
+      const r = await this.changeItems(order, itemIds, false);
+      if (r.ok) return { ok: true };
+      if (r.error === "unknown_item" || r.error === "sold_out") {
+        return { ok: false, error: r.error, itemId: r.itemId };
+      }
+      return { ok: false, error: "not_editable" };
+    });
+  }
+
+  /**
+   * Replace an open order's items: removed portions go back and added ones are
+   * taken in one step; the PIN, ticket and place stay the same.
+   */
+  private async changeItems(
+    order: OpenOrder,
+    itemIds: string[],
+    checkBalance: boolean,
+  ): Promise<EditResult> {
+    const userId = order.userId!;
     const priced = this.priceItems(itemIds, order.items);
     if (!priced.ok) return priced;
     const edited = editOrderRule({ ...order, items: order.items }, priced.items);
     if (!edited.ok) return { ok: false, error: "not_editable" };
-    const money = await this.checkBalance(userId, priced.items);
-    if (money) return money;
+    if (checkBalance) {
+      const money = await this.checkBalance(userId, priced.items);
+      if (money) return money;
+    }
 
     const before = order.items.map((i) => i.itemId);
     const stock = applyEdit(Object.fromEntries(this.stock), before, itemIds);
@@ -910,11 +959,18 @@ export class Hallmark extends DurableObject<Env> {
       deadline: now,
     });
 
+    // The coupon carries the student's ID.
+    const [student] = await this.db
+      .select({ studentId: schema.users.studentId })
+      .from(schema.users)
+      .where(eq(schema.users.id, userId));
+
     return {
       ok: true,
       receipt: {
         orderId,
         ticket: order.ticket,
+        studentId: student?.studentId ?? null,
         items: items.map((i) => ({
           ...i,
           name: this.nameOf(i.itemId),
@@ -1008,6 +1064,7 @@ export class Hallmark extends DurableObject<Env> {
         ticket,
         items: items.map((i) => ({ ...i, name: this.menu.get(i.itemId)!.name })),
         paymentMethod: body.paymentMethod,
+        studentId: null,
         totalPesewas: total,
         mealPlanPesewas: 0,
         differencePesewas: 0,

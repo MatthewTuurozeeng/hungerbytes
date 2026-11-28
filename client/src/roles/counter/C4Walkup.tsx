@@ -9,7 +9,8 @@ import { ApiError, api } from "../../lib/api";
 import { useKeys } from "../../lib/keys";
 import type { useMenuToday } from "../../lib/menu";
 import { Button, Chip } from "../../ui";
-import { CATEGORY_LABEL, FoodImage } from "../../ui/food/FoodImage";
+import { CATEGORY_LABEL } from "../../ui/food/FoodImage";
+import { DishTile } from "./DishTile";
 
 type Method = "cash" | "momo";
 const METHOD_LABEL: Record<Method, string> = { cash: "cash", momo: "mobile money" };
@@ -154,45 +155,16 @@ export function C4Walkup({
                   {inSection.map((i) => {
                     const n = items.indexOf(i) + 1;
                     const qty = qtyOf(i.id);
-                    const out = i.soldOut || i.left === 0;
                     return (
                       <li key={i.id}>
-                        <button
-                          onClick={() => add(i)}
+                        <DishTile
+                          item={i}
+                          left={i.left - qty}
+                          badge={qty > 0 ? `×${qty}` : undefined}
+                          shortcut={n <= SHORTCUTS ? n : undefined}
                           disabled={!canAdd(i)}
-                          aria-keyshortcuts={n <= SHORTCUTS ? String(n) : undefined}
-                          className={`relative flex w-full flex-col gap-1 rounded-card border-[1.5px] bg-surface p-2 text-left focus-visible:outline-2 focus-visible:outline-info disabled:opacity-50 ${
-                            qty > 0 ? "border-ink" : "border-line"
-                          }`}
-                        >
-                          <FoodImage
-                            id={i.id}
-                            name={i.name}
-                            category={i.category}
-                            imageUrl={i.imageUrl}
-                            className="h-16 w-full"
-                          />
-                          <span className="text-body font-semibold leading-tight">{i.name}</span>
-                          <span className="flex justify-between text-caption">
-                            <span>{formatGhs(i.pricePesewas)}</span>
-                            <span className={out ? "font-semibold text-warn" : "text-muted"}>
-                              {out ? "Sold out" : `${i.left - qty} left`}
-                            </span>
-                          </span>
-                          {n <= SHORTCUTS && (
-                            <kbd
-                              aria-hidden="true"
-                              className="absolute left-3 top-3 grid size-6 place-items-center rounded-full bg-ink text-caption font-bold text-on-dark"
-                            >
-                              {n}
-                            </kbd>
-                          )}
-                          {qty > 0 && (
-                            <span className="absolute right-3 top-3 rounded-chip bg-good px-2 text-caption font-bold text-on-dark">
-                              ×{qty}
-                            </span>
-                          )}
-                        </button>
+                          onClick={() => add(i)}
+                        />
                       </li>
                     );
                   })}
