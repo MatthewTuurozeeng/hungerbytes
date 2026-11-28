@@ -164,7 +164,7 @@ function Bottle({
 
 const ART: Record<string, () => ReactNode> = {
   paper_bag: () => <PaperBag />,
-  plate: () => <EmptyPlate />,
+  plate: () => <TakeawayContainer />,
   jollof: () => (
     <Plate>
       <Rice fill="#D9541E" grain="#F08A4B" />
@@ -517,28 +517,43 @@ function PaperBag() {
   );
 }
 
-/** An empty white disposable plate, seen from above. */
-function EmptyPlate() {
+/** A white disposable takeaway container, lid shut, seen from the front. */
+function TakeawayContainer() {
   return (
     <>
-      <ellipse cx="32" cy="35" rx="27" ry="25" fill="#E9DBC2" />
-      <circle cx="32" cy="32" r="27" fill="#FFFFFF" stroke="#E6DCCB" strokeWidth="1.2" />
-      <circle cx="32" cy="32" r="19" fill="#FBF8F2" stroke="#EFE6D6" strokeWidth="1" />
-      {[0, 45, 90, 135, 180, 225, 270, 315].map((a) => {
-        const r = (a * Math.PI) / 180;
-        return (
-          <line
-            key={a}
-            x1={32 + Math.cos(r) * 21}
-            y1={32 + Math.sin(r) * 21}
-            x2={32 + Math.cos(r) * 25}
-            y2={32 + Math.sin(r) * 25}
-            stroke="#EFE6D6"
-            strokeWidth="1.2"
-            strokeLinecap="round"
-          />
-        );
-      })}
+      <ellipse cx="32" cy="54" rx="22" ry="3" fill="#E2D6C2" />
+      {/* Box: wider at the top, tapering to the base. */}
+      <path
+        d="M10 32 L54 32 L49 52 Q48.6 53.5 47 53.5 L17 53.5 Q15.4 53.5 15 52 Z"
+        fill="#FFFFFF"
+        stroke="#E2D7C4"
+        strokeWidth="1.2"
+      />
+      <path d="M13 38 L51 38" stroke="#EFE6D6" strokeWidth="1.2" strokeLinecap="round" />
+      {/* Lid, slightly domed, with its rim over the box. */}
+      <path
+        d="M12 26 Q32 15 52 26 L52 28 L12 28 Z"
+        fill="#FBF8F2"
+        stroke="#E2D7C4"
+        strokeWidth="1.2"
+      />
+      <rect
+        x="8"
+        y="27.5"
+        width="48"
+        height="5"
+        rx="2.5"
+        fill="#FFFFFF"
+        stroke="#E2D7C4"
+        strokeWidth="1.2"
+      />
+      {/* Front tab that clips the lid shut. */}
+      <path
+        d="M28 32.5 L36 32.5 L35 37 Q32 38.5 29 37 Z"
+        fill="#F4EEE3"
+        stroke="#E2D7C4"
+        strokeWidth="1"
+      />
     </>
   );
 }

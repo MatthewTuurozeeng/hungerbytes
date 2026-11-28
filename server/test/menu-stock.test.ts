@@ -59,10 +59,10 @@ describe("GET /api/menu/today", () => {
       imageUrl: null,
     });
     expect(body.items.find((i) => i.id === "coke")).toMatchObject({ category: "drink", left: 48 });
-    // Takeout last: a paper bag and a plate, GH₵ 2.00 each.
+    // Takeout last: a paper bag and a takeaway container, GH₵ 2.00 each.
     expect(body.items.slice(-2)).toMatchObject([
       { id: "paper_bag", name: "Paper bag", category: "takeout", pricePesewas: 200 },
-      { id: "plate", name: "Plate", category: "takeout", pricePesewas: 200 },
+      { id: "plate", name: "Takeaway container", category: "takeout", pricePesewas: 200 },
     ]);
     expect(body.counter).toEqual({ ahead: 0, waitSec: 0, queueTriggerMinutes: 5, open: false });
   });

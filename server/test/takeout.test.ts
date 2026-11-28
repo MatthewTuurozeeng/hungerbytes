@@ -10,7 +10,7 @@ const left = async (id: string) => {
 };
 
 describe("takeout", () => {
-  it("a student adds a paper bag and a plate to their meal, GH₵ 2.00 each", async () => {
+  it("a student adds a paper bag and a takeaway container to their meal, GH₵ 2.00 each", async () => {
     const bags = await left("paper_bag");
     const plates = await left("plate");
     const res = await call("/orders", {
@@ -21,7 +21,11 @@ describe("takeout", () => {
     expect(res.status).toBe(201);
     const { order } = (await res.json()) as { order: CurrentOrder };
     expect(order.totalPesewas).toBe(1500 + 200 + 200);
-    expect(order.items.map((i) => i.name)).toEqual(["Jollof rice", "Paper bag", "Plate"]);
+    expect(order.items.map((i) => i.name)).toEqual([
+      "Jollof rice",
+      "Paper bag",
+      "Takeaway container",
+    ]);
     expect(await left("paper_bag")).toBe(bags - 1);
     expect(await left("plate")).toBe(plates - 1);
   });

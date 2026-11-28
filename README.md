@@ -465,7 +465,7 @@ Build in this order. Each feature ends with something you can click through and 
 **Goal:** students see what is really available; the kitchen controls it. Screens: **S2, S3, K1**.
 
 - `GET /menu/today` with portions left.
-- S2 Home: balance card, "counter is busy · about X min" from the live wait, today's list **built from the same menu data as S3** (heuristic fix 8).
+- S2 Home: balance card, "counter is busy · about X min" from the live wait, then **today's menu with photos, descriptions and prices**, in sections (Food, Sides & extras, Drinks, Takeout), **built from the same menu data as S3**; sold-out dishes are left off (heuristic fix 8). Nothing is added on S2: **Start my order**, kept at the bottom of the screen, opens S3.
 - S3 Menu: dish rows; sold-out items shown as a plain "Sold out" tag, not a button (fix 16).
 - K1 Kitchen: each item with count, **+20**, tap the count to type an exact number, **−1**, **Sold out** spaced away from +20, **Undo** (fix 11); "Low" chip at 5 or fewer (fix 12).
 - Every kitchen change goes through `Hallmark` and broadcasts `stock` to everyone.

@@ -23,7 +23,7 @@ export type IsoTime = string;
 export type ItemId = string;
 
 /** Menu sections: Food, Sides & extras, Drinks. */
-/** Menu sections, in menu order. Takeout is the paper bag and plate a student can add. */
+/** Menu sections, in menu order. Takeout is the paper bag and takeaway container a student can add. */
 export const MENU_CATEGORIES = ["main", "side", "drink", "takeout"] as const;
 export type MenuCategory = (typeof MENU_CATEGORIES)[number];
 

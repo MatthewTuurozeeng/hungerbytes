@@ -102,7 +102,7 @@ test.describe("F7 · edit and cancel", () => {
     await sheet.getByRole("button", { name: "Yes, cancel order" }).click();
     await expect(esi).toHaveURL("/");
     await expect(esi.getByText("Order cancelled. Nothing was charged.")).toBeVisible();
-    await expect(esi.getByRole("button", { name: "See today's menu" })).toBeVisible();
+    await expect(esi.getByRole("button", { name: "Start my order" })).toBeVisible();
     expect(await k1("banku")).toBe(30);
     expect(await k1("jollof")).toBe(30);
   });

@@ -29,7 +29,7 @@ test.describe("Menu pictures and new dishes", () => {
       "Water 1.5 L",
       "Malta Guinness",
       "Paper bag",
-      "Plate",
+      "Takeaway container",
     ]) {
       await expect(dish(ama, name).locator("svg, img").first()).toBeVisible();
     }

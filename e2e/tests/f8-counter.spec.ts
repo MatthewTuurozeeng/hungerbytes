@@ -143,7 +143,7 @@ test.describe("F8 · counter: find, check, charge, print", () => {
 test.describe("F8 · coupon as a PDF (demo), and the full amount at the counter", () => {
   test.beforeEach(resetToday);
 
-  test("dish, drink, water, paper bag and plate are all charged; the coupon downloads as a PDF, nothing is printed", async ({
+  test("dish, drink, water, paper bag and takeaway container are all charged; the coupon downloads as a PDF, nothing is printed", async ({
     browser,
   }) => {
     // GH₵ 15 + 8 + 2 + 2 + 2 = GH₵ 29.00
@@ -172,7 +172,13 @@ test.describe("F8 · coupon as a PDF (demo), and the full amount at the counter"
     await ben.keyboard.type(ama.pin);
     await ben.keyboard.press("Enter");
     const items = ben.getByRole("region", { name: "Items" });
-    for (const name of ["Jollof rice", "Coca-Cola", "Water 0.5 L", "Paper bag", "Plate"]) {
+    for (const name of [
+      "Jollof rice",
+      "Coca-Cola",
+      "Water 0.5 L",
+      "Paper bag",
+      "Takeaway container",
+    ]) {
       await expect(items).toContainText(`${name} ×1`);
     }
     await expect(items).toContainText(/Total\s*GH₵ 29\.00/);

@@ -3,10 +3,10 @@ import { resetToday, signedInPage, sql } from "./helpers";
 
 const dish = (page: Page, name: string) => page.getByRole("listitem").filter({ hasText: name });
 
-test.describe("Takeout: paper bag and plate", () => {
+test.describe("Takeout: paper bag and takeaway container", () => {
   test.beforeEach(resetToday);
 
-  test("on S4 a student adds a paper bag and a plate, GH₵ 2.00 each; the kitchen counts them", async ({
+  test("on S4 a student adds a paper bag and a takeaway container, GH₵ 2.00 each; the kitchen counts them", async ({
     browser,
   }) => {
     const ama = await signedInPage(browser, "ama");
@@ -17,20 +17,20 @@ test.describe("Takeout: paper bag and plate", () => {
     const items = ama.getByRole("region", { name: "Items" });
     const takeout = ama.getByRole("region", { name: "Taking it away?" });
     await takeout.getByRole("button", { name: /\+ Paper bag/ }).click();
-    await takeout.getByRole("button", { name: /\+ Plate/ }).click();
+    await takeout.getByRole("button", { name: /\+ Takeaway container/ }).click();
     await expect(takeout.getByRole("button", { name: /✓ Paper bag/ })).toHaveAttribute(
       "aria-pressed",
       "true",
     );
     await expect(items).toContainText("Paper bag");
-    await expect(items).toContainText("Plate");
+    await expect(items).toContainText("Takeaway container");
     await expect(items).toContainText("GH₵ 19.00");
 
-    // Tap again to take the plate off; and back on.
-    await takeout.getByRole("button", { name: /✓ Plate/ }).click();
-    await expect(items).not.toContainText("Plate");
+    // Tap again to take the container off; and back on.
+    await takeout.getByRole("button", { name: /✓ Takeaway container/ }).click();
+    await expect(items).not.toContainText("Takeaway container");
     await expect(items).toContainText("GH₵ 17.00");
-    await takeout.getByRole("button", { name: /\+ Plate/ }).click();
+    await takeout.getByRole("button", { name: /\+ Takeaway container/ }).click();
     await expect(items).toContainText("GH₵ 19.00");
 
     await ama.getByRole("button", { name: "Confirm order" }).click();

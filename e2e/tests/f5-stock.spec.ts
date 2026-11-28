@@ -20,7 +20,7 @@ test.describe("F5 · menu and kitchen stock", () => {
     browser,
   }) => {
     const ama = await signedInPage(browser, "ama");
-    await ama.getByRole("button", { name: "See today's menu" }).click();
+    await ama.getByRole("button", { name: "Start my order" }).click();
     await expect(ama).toHaveURL("/menu");
     const redred = ama.getByRole("listitem").filter({ hasText: "Red red" });
     await expect(redred).toBeVisible();
@@ -32,7 +32,7 @@ test.describe("F5 · menu and kitchen stock", () => {
     // No reload on Ama's phone.
     await expect(redred.getByText("Sold out")).toBeVisible({ timeout: 1000 });
 
-    // S2 leaves it off "Today" (fix 8).
+    // S2 leaves it off today's menu (fix 8).
     await ama.getByRole("link", { name: "Back" }).click();
     const today = ama.getByRole("region", { name: "Today's menu" });
     await expect(today).toContainText("Jollof rice");
@@ -47,7 +47,18 @@ test.describe("F5 · menu and kitchen stock", () => {
     const ama = await signedInPage(browser, "ama");
     await expect(ama.getByRole("region", { name: "Meal Plan balance" })).toContainText("GH₵");
     await expect(ama.getByRole("region", { name: "Counter" })).toContainText(/queue|wait/);
-    await expect(ama.getByRole("region", { name: "Today's menu" })).toContainText("Banku");
+    const today = ama.getByRole("region", { name: "Today's menu" });
+    await expect(today).toContainText("Banku");
+    // The dishes with their pictures and prices, in sections; ordering starts from the button.
+    for (const section of ["Food", "Drinks", "Takeout"]) {
+      await expect(today.getByRole("heading", { name: section })).toBeVisible();
+    }
+    const jollof = today.getByRole("listitem").filter({ hasText: "Jollof rice" });
+    await expect(jollof.locator("svg, img").first()).toBeVisible();
+    await expect(jollof).toContainText("GH₵ 15.00");
+    await expect(today.getByRole("button", { name: "Add" })).toHaveCount(0);
+    await ama.getByRole("button", { name: "Start my order" }).click();
+    await expect(ama).toHaveURL("/menu");
   });
 
   test("+20, typed count and undo on K1", async ({ browser }) => {

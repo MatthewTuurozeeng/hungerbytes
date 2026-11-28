@@ -73,7 +73,7 @@ const DRINKS: typeof FOOD = [
 /** Takeout: for students taking their food away. */
 const TAKEOUT: typeof FOOD = [
   ["paper_bag", "Paper bag", 200, "To carry your food away"],
-  ["plate", "Plate", 200, "Disposable takeaway plate"],
+  ["plate", "Takeaway container", 200, "Disposable, with a lid"],
 ];
 
 const section = (

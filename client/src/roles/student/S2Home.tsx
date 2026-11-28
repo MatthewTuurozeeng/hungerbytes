@@ -1,8 +1,9 @@
-import { formatGhs, formatPin, isAvailable, type MenuToday } from "@hungerbytes/core";
+import { formatGhs, formatPin, isAvailable, isLow, type MenuToday } from "@hungerbytes/core";
 import { useNavigate } from "react-router";
 import { useMenuToday } from "../../lib/menu";
 import { useSession } from "../../lib/session";
-import { Button } from "../../ui";
+import { Button, DishRow } from "../../ui";
+import { MenuSections } from "./MenuSections";
 import { useStudent } from "./StudentContext";
 import { BrandName } from "../../ui/BrandName";
 
@@ -16,18 +17,19 @@ export function waitLine({ waitSec, queueTriggerMinutes, open }: MenuToday["coun
     : `Short queue · about ${min} min wait`;
 }
 
-/** S2 · Home: balance, how busy the counter is, and what is on today. */
+/**
+ * S2 · Home: balance, how busy the counter is, and today's menu with photos
+ * and prices. "Start my order" at the bottom opens S3 to add dishes.
+ */
 export function S2Home() {
   const { user, logout } = useSession();
   const navigate = useNavigate();
   const { balance, balanceFailed, order, notice } = useStudent();
   const { menu, error, reload } = useMenuToday();
 
-  // Same data as S3; sold-out dishes are left off (fix 8). The main dishes by name;
-  // sides and drinks are summed up, so the card stays short.
+  // Same data as S3, with the photos; sold-out dishes are left off (fix 8).
+  // Ordering happens on S3, from the button at the bottom.
   const available = menu?.items.filter((i) => isAvailable(i));
-  const today = available?.filter((i) => i.category === "main").map((i) => i.name);
-  const extras = available?.some((i) => i.category !== "main");
 
   return (
     <main className="screen-phone">
@@ -74,40 +76,59 @@ export function S2Home() {
         </p>
       </section>
 
-      <section className="card" aria-label="Today's menu">
-        <p className="text-caption text-muted">Today</p>
+      <section aria-labelledby="today-heading" className="flex flex-col gap-1">
+        <h2 id="today-heading" className="pt-2 font-display text-screen font-bold">
+          Today's menu
+        </h2>
+        <p className="text-caption text-muted">Lunch · Hallmark</p>
         {error ? (
-          <p role="alert" className="text-body">
+          <p role="alert" className="card text-body">
             Couldn't load the menu.{" "}
             <button className="font-semibold text-info underline" onClick={reload}>
               Try again
             </button>
           </p>
-        ) : (
-          <p className="text-body">
-            {!today
-              ? "…"
-              : menu?.items.length === 0
-                ? "No menu yet today. Check back soon."
-                : today.length
-                  ? `${today.join(" · ")}${extras ? ", plus sides and drinks" : ""}`
-                  : extras
-                    ? "Sides and drinks only for now"
-                    : "Everything is sold out for now"}
+        ) : !available ? (
+          <p role="status" className="text-muted">
+            Loading…
           </p>
+        ) : menu?.items.length === 0 ? (
+          <p className="card text-body">No menu yet today. Check back soon.</p>
+        ) : available.length === 0 ? (
+          <p className="card text-body">Everything is sold out for now.</p>
+        ) : (
+          <MenuSections
+            level={3}
+            items={available}
+            row={(item) => (
+              <DishRow
+                id={item.id}
+                name={item.name}
+                category={item.category}
+                description={item.description}
+                imageUrl={item.imageUrl}
+                pricePesewas={item.pricePesewas}
+                state="view"
+                note={isLow(item) ? `Only ${item.left} left` : undefined}
+              />
+            )}
+          />
         )}
       </section>
 
       <div className="flex-1" />
-      {order ? (
-        <Button full onClick={() => navigate("/order")}>
-          View my order · PIN {formatPin(order.pin)}
-        </Button>
-      ) : (
-        <Button full onClick={() => navigate("/menu")}>
-          See today's menu
-        </Button>
-      )}
+      {/* Kept in view at the bottom while scrolling the menu. */}
+      <div className="sticky bottom-0 -mx-5 bg-gradient-to-t from-app from-60% to-transparent px-5 pt-6 pb-1">
+        {order ? (
+          <Button full onClick={() => navigate("/order")}>
+            View my order · PIN {formatPin(order.pin)}
+          </Button>
+        ) : (
+          <Button full onClick={() => navigate("/menu")}>
+            Start my order
+          </Button>
+        )}
+      </div>
       <Button
         variant="tertiary"
         onClick={async () => {

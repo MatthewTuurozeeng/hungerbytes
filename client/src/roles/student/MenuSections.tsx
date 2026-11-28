@@ -2,14 +2,18 @@ import { MENU_CATEGORIES, type MenuTodayItem } from "@hungerbytes/core";
 import type { ReactNode } from "react";
 import { CATEGORY_LABEL } from "../../ui/food/FoodImage";
 
-/** The menu in sections (Food, Sides & extras, Drinks), each a list of rows. S3 and S6. */
+/** The menu in sections (Food, Sides & extras, Drinks), each a list of rows. S2, S3 and S6. */
 export function MenuSections({
   items,
   row,
+  level = 2,
 }: {
   items: MenuTodayItem[];
   row(item: MenuTodayItem): ReactNode;
+  /** 3 when the sections sit under another heading (S2's "Today's menu"). */
+  level?: 2 | 3;
 }) {
+  const H = level === 3 ? "h3" : "h2";
   return (
     <>
       {MENU_CATEGORIES.map((category) => {
@@ -21,9 +25,9 @@ export function MenuSections({
             aria-labelledby={`menu-${category}`}
             className="flex flex-col gap-3"
           >
-            <h2 id={`menu-${category}`} className="pt-2 font-display text-bar font-bold">
+            <H id={`menu-${category}`} className="pt-2 font-display text-bar font-bold">
               {CATEGORY_LABEL[category]}
-            </h2>
+            </H>
             <ul className="flex flex-col gap-3" aria-label={CATEGORY_LABEL[category]}>
               {inSection.map((item) => (
                 <li key={item.id}>{row(item)}</li>
