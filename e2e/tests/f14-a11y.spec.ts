@@ -101,6 +101,9 @@ test.describe("F14 · accessibility", () => {
     await page.goto("/login");
     await expect(page.getByLabel("Password")).toBeVisible();
     await phoneScreen(page, "S1");
+    await page.getByRole("button", { name: "Forgot your password?" }).click();
+    await expect(page.getByRole("region", { name: "Log-in help" })).toBeVisible();
+    await phoneScreen(page, "S1 forgot password");
     await page.getByLabel("Student ID or username").fill("ama");
     await page.getByLabel("Password").fill("wrong-password");
     await page.getByRole("button", { name: "Log in" }).click();

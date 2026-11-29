@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from "react";
 import { Link, useLocation, useNavigate } from "react-router";
 import { ApiError } from "../lib/api";
+import { ADMIN_EMAIL, passwordRequestLink } from "../lib/contact";
 import { HOME, useSession } from "../lib/session";
 import { Button } from "../ui";
 import { BrandName } from "../ui/BrandName";
@@ -14,6 +15,7 @@ export function S1Login() {
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [help, setHelp] = useState(false);
 
   async function submit(e: FormEvent) {
     e.preventDefault();
@@ -30,6 +32,10 @@ export function S1Login() {
       });
     } catch (err) {
       setError(messageFor(err));
+      // Locked out or turned off: typing again won't help, so show who can.
+      if (err instanceof ApiError && ["too_many_attempts", "account_off"].includes(err.code)) {
+        setHelp(true);
+      }
       setPassword("");
     } finally {
       setBusy(false);
@@ -93,6 +99,27 @@ export function S1Login() {
         <p className="text-center text-caption text-muted">
           Your Meal Plan is linked automatically
         </p>
+        <button
+          type="button"
+          aria-expanded={help}
+          aria-controls="s1-help"
+          onClick={() => setHelp((h) => !h)}
+          className="min-h-11 rounded-button text-body font-semibold underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-info"
+        >
+          Forgot your password?
+        </button>
+        <section id="s1-help" aria-label="Log-in help" hidden={!help} className="card text-body">
+          <p>
+            Ask the Hallmark admin in person with your ID card, or email them your name and student
+            ID from your Ashesi email. Never send your password.
+          </p>
+          <a
+            href={passwordRequestLink}
+            className="mt-3 flex min-h-11 items-center justify-center rounded-button border-[1.5px] border-line-strong px-3 py-2 text-center font-bold break-all focus-visible:outline-2 focus-visible:outline-info"
+          >
+            Email {ADMIN_EMAIL}
+          </a>
+        </section>
       </form>
     </main>
   );
@@ -111,7 +138,7 @@ function messageFor(err: unknown): string {
         : "That ID or password is not right. Check it and try again.";
     }
     if (err.code === "account_off") {
-      return "This account is turned off. Ask the Hallmark admin to turn it back on.";
+      return "This account is turned off. The Hallmark admin can turn it back on.";
     }
     if (err.code === "too_many_attempts") {
       const min = Math.max(1, Math.ceil(Number(err.body.retryAfterSec) / 60));
