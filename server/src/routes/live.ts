@@ -10,6 +10,7 @@ import { LIVE_ROLE_HEADER, LIVE_USER_HEADER, getHallmark } from "../hallmark/Hal
 export const live = new Hono<AppEnv>().get("/", async (c) => {
   const user = c.get("user");
   if (!user) return c.json({ error: "not_signed_in" }, 401);
+  if (user.mustChangePassword) return c.json({ error: "must_change_password" }, 403);
   if (c.req.header("Upgrade")?.toLowerCase() !== "websocket") {
     return c.json({ error: "expected_websocket" }, 426);
   }

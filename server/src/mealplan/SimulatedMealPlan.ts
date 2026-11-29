@@ -1,5 +1,16 @@
+import { DAILY_MEAL_PLAN_PESEWAS } from "@hungerbytes/core";
 import { eq, sql } from "drizzle-orm";
-import { schema, type Db } from "../db";
+import { accraDate, schema, type Db } from "../db";
+
+const accounts = schema.mealPlanAccounts;
+
+/**
+ * What a student has on `date` (Accra): what is left of it, or the full daily
+ * amount if they have not spent or been topped up that day. So everyone starts
+ * each day at GH₵ 110.00 with no midnight job that could be missed.
+ */
+export const balanceOn = (date: string) =>
+  sql<number>`CASE WHEN ${accounts.balanceDate} >= ${date} THEN ${accounts.balancePesewas} ELSE ${DAILY_MEAL_PLAN_PESEWAS} END`;
 
 /**
  * The Meal Plan, simulated in D1 (README section 1: everything runs without
@@ -13,12 +24,12 @@ import { schema, type Db } from "../db";
 export class SimulatedMealPlan {
   constructor(private db: Db) {}
 
-  /** Balance in pesewas, or null if the student has no Meal Plan. */
+  /** Today's balance in pesewas, or null if the student has no Meal Plan. */
   async balance(userId: string): Promise<number | null> {
     const [row] = await this.db
-      .select({ balance: schema.mealPlanAccounts.balancePesewas })
-      .from(schema.mealPlanAccounts)
-      .where(eq(schema.mealPlanAccounts.userId, userId));
+      .select({ balance: balanceOn(accraDate()) })
+      .from(accounts)
+      .where(eq(accounts.userId, userId));
     return row?.balance ?? null;
   }
 
@@ -33,9 +44,12 @@ export class SimulatedMealPlan {
         createdAt: at,
       }),
       this.db
-        .update(schema.mealPlanAccounts)
-        .set({ balancePesewas: sql`${schema.mealPlanAccounts.balancePesewas} - ${amount}` })
-        .where(eq(schema.mealPlanAccounts.userId, userId)),
+        .update(accounts)
+        .set({
+          balancePesewas: sql`${balanceOn(at.slice(0, 10))} - ${amount}`,
+          balanceDate: at.slice(0, 10),
+        })
+        .where(eq(accounts.userId, userId)),
     ] as const;
   }
 }

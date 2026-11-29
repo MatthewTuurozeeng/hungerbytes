@@ -110,6 +110,9 @@ function messageFor(err: unknown): string {
         ? `That ID or password is not right. ${left} ${left === 1 ? "try" : "tries"} left before a 5-minute wait.`
         : "That ID or password is not right. Check it and try again.";
     }
+    if (err.code === "account_off") {
+      return "This account is turned off. Ask the Hallmark admin to turn it back on.";
+    }
     if (err.code === "too_many_attempts") {
       const min = Math.max(1, Math.ceil(Number(err.body.retryAfterSec) / 60));
       return `Too many tries. Wait ${min} ${min === 1 ? "minute" : "minutes"} and try again.`;

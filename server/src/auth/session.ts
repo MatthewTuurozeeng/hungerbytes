@@ -4,7 +4,7 @@
  * a usable token.
  */
 import type { Role } from "@hungerbytes/core";
-import { and, eq, gt, lte } from "drizzle-orm";
+import { and, eq, gt, isNull, lte } from "drizzle-orm";
 import type { Db } from "../db";
 import { schema } from "../db";
 
@@ -61,9 +61,11 @@ export interface SessionUser {
   displayName: string;
   studentId: string | null;
   role: Role;
+  /** Still has the password they were handed: they can only choose a new one. */
+  mustChangePassword: boolean;
 }
 
-/** The signed-in user for a token, or null if it is unknown or expired. */
+/** The signed-in user for a token, or null if it is unknown, expired or the account is off. */
 export async function findSessionUser(
   db: Db,
   token: string,
@@ -76,6 +78,7 @@ export async function findSessionUser(
       displayName: schema.users.displayName,
       studentId: schema.users.studentId,
       role: schema.users.role,
+      mustChangePassword: schema.users.mustChangePassword,
     })
     .from(schema.sessions)
     .innerJoin(schema.users, eq(schema.users.id, schema.sessions.userId))
@@ -83,6 +86,7 @@ export async function findSessionUser(
       and(
         eq(schema.sessions.tokenHash, await sha256Hex(token)),
         gt(schema.sessions.expiresAt, now.toISOString()),
+        isNull(schema.users.disabledAt),
       ),
     )
     .limit(1);

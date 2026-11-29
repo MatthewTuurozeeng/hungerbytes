@@ -65,8 +65,8 @@ export async function resetToday() {
     "DELETE FROM orders",
     `UPDATE daily_stock SET sold_out = 0, portions_left =
        (SELECT starting_portions FROM menu_items WHERE menu_items.id = daily_stock.item_id)`,
-    // The demo balances from server/seed/data.ts.
-    `UPDATE meal_plan_accounts SET balance_pesewas = CASE user_id
+    // Different balances for today, so someone can and someone can't afford a dish.
+    `UPDATE meal_plan_accounts SET balance_date = date('now'), balance_pesewas = CASE user_id
        WHEN 'u_ama' THEN 3000 WHEN 'u_kofi' THEN 1500 WHEN 'u_esi' THEN 11000
        ELSE balance_pesewas END`,
     // Default settings (core's DEFAULT_SETTINGS) and no queue fillers.

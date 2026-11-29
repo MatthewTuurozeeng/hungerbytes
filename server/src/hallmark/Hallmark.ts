@@ -30,6 +30,7 @@
  * both see the last chicken.
  */
 import {
+  SIGNED_OUT_CODE,
   DEFAULT_SETTINGS,
   ORDER_STATUSES,
   type AdminMenuItem,
@@ -431,6 +432,12 @@ export class Hallmark extends DurableObject<Env> {
   /** Send to every open tab or device of one user. Returns how many sockets. */
   async sendToUser(userId: string, message: Live): Promise<number> {
     return this.send(this.ctx.getWebSockets(`user:${userId}`), message);
+  }
+
+  /** Close every screen of one user: their account is off, or has a new password. */
+  async disconnectUser(userId: string): Promise<void> {
+    for (const ws of this.ctx.getWebSockets(`user:${userId}`))
+      ws.close(SIGNED_OUT_CODE, "signed out");
   }
 
   /** How many sockets are connected, by role. For health checks and tests. */

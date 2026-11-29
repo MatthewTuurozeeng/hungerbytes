@@ -233,9 +233,10 @@ CANCELLED and EXPIRED return the order's portions to stock.
 
 | Table | Key columns |
 |---|---|
-| `users` | id, username, display_name, student_id (nullable), role, password_hash, salt, created_at |
+| `users` | id, username, display_name, student_id (nullable), role, password_hash, salt, created_at, must_change_password, disabled_at; student_id **unique** |
 | `sessions` | token_hash, user_id, expires_at |
-| `meal_plan_accounts` | user_id, balance_pesewas |
+| `meal_plan_accounts` | user_id, balance_pesewas, balance_date. Every student has GH₵ 110.00 a day (`DAILY_MEAL_PLAN_PESEWAS` in core): the balance is what is left on `balance_date`, and on any later day it is the full amount again. Nothing is carried over |
+| `meal_plan_topups` | id, user_id, amount_pesewas, admin_user_id, created_at |
 | `meal_plan_charges` | id, user_id, order_id **unique**, amount_pesewas, created_at |
 | `menu_items` | id, name, price_pesewas, active, sort, starting_portions, category (`main`, `side`, `drink`), description, image_version (0 = no photo: the app draws the dish) |
 | `menu_images` | item_id, content_type, data (base64 JPEG/PNG/WebP, at most 512 KB; the kitchen tablet shrinks photos to 640 × 640 first), updated_at. One photo per dish, stored in D1 itself (no file storage). The demo dishes' photos are in `server/seed/photos/<item id>.jpg` and loaded by the seed |
@@ -259,8 +260,9 @@ All routes are under `/api`. Requests and responses are validated with the Zod s
 | Method and path | Role | Purpose |
 |---|---|---|
 | `POST /auth/login` · `POST /auth/logout` · `GET /auth/me` | any | Session |
+| `POST /auth/password` | any, first login only | Replace the password they were handed. Until then every other route answers 403 `must_change_password` |
 | `GET /menu/today` | student, counter | Items, prices, portions left, sold out |
-| `GET /me/balance` | student | Balance |
+| `GET /me/balance` | student | Today's balance |
 | `POST /orders` | student | Confirm an order, `{ items: [{ itemId, qty }] }`, each dish once with its portions → PIN, ticket, status, deadline. The older `{ itemIds }` (one portion each) is still read, for a phone running an earlier version of the app |
 | `GET /orders/current` | student | The student's open order |
 | `PATCH /orders/current` | student | Edit items and quantities, same body as `POST /orders` (same PIN and ticket) |
@@ -278,6 +280,7 @@ All routes are under `/api`. Requests and responses are validated with the Zod s
 | `GET /images/menu/:itemId?v=` | public | A dish photo, cached for a year (the version changes with each new photo) |
 | `GET /admin/settings` · `PUT /admin/settings` | admin | Queue and expiry settings |
 | `GET/POST/PATCH /admin/menu` | admin | Manage menu |
+| `GET/POST /admin/people` · `PATCH /admin/people/:id` · `POST /admin/people/:id/password` · `POST /admin/people/:id/topup` | admin | Accounts: list, add (the password is in the answer once), turn off or on, give a new password, top up a Meal Plan for that day |
 | `GET /admin/timing-log.csv?date=` | admin | Export |
 | `GET /admin/health` | admin | Today's orders, money and seconds at the counter; open orders, sold-out dishes, connections; server errors today (with the last 20); free-tier usage estimates; `ok: false` with `problems` when part of it can't be read |
 | `GET /admin/live` · `POST /admin/live/notice` · `POST /admin/live/reload` | admin | Who is connected and Hallmark's view of today; send a notice to every screen (live check); make Hallmark re-read today from D1 after a manual fix or restore |
@@ -328,9 +331,9 @@ On your machine every demo account's password is `demo1234`. The deployed app ne
 
 | Username | Password | Role | Balance |
 |---|---|---|---|
-| `ama` | `demo1234` | student | GH₵ 30.00 |
-| `kofi` | `demo1234` | student | GH₵ 15.00 |
-| `esi` | `demo1234` | student | GH₵ 110.00 |
+| `ama` | `demo1234` | student | GH₵ 110.00 a day |
+| `kofi` | `demo1234` | student | GH₵ 110.00 a day |
+| `esi` | `demo1234` | student | GH₵ 110.00 a day |
 | `ben` | `demo1234` | counter | – |
 | `akos` | `demo1234` | kitchen | – |
 | `admin` | `demo1234` | admin | – |
@@ -371,6 +374,7 @@ On your machine every demo account's password is `demo1234`. The deployed app ne
 | `npm run rush` | Run the lunch-rush simulator against local (`npm run dev` running); about 16 minutes |
 | `npm run rush -- --fast` | The same rush 10× faster (about 2 minutes), for a quick check |
 | `npm run rush -- --url https://… --remote` | The rush against a deployed app |
+| `npm run people -- --remote people/roster.csv` | Create an account for everyone in a CSV (`--check` only checks it; `--local` for the local database) |
 | `npm run backup` | Export the deployed database to `backups/` (`-- --local` for the local one) |
 | `npm run db:generate -w server` | Generate a migration from the Drizzle schema |
 | `npm run db:migrate:local -w server` / `db:migrate:remote` | Apply migrations |
@@ -676,6 +680,7 @@ npm run deploy                              # builds client, deploys server with
 - **Before a demo:** `npm run backup` (saves `backups/hungerbytes-<date>-<time>.sql`), then `npm run rush -- --url https://hungerbytes.<account>.workers.dev --remote` and check `GET /api/admin/health`. To restore a backup into an empty database: `wrangler d1 execute hungerbytes --remote --file backups/<file>.sql`, then `POST /api/admin/live/reload`.
 - **Rush students:** the rush creates `rush01`…`rush40` in the database it runs against, each with GH₵ 50.00 and a new random password at the start of every run (so nobody else can sign in as them). It signs in as `admin` and `ben`: set `HB_STAFF_PASSWORD` to their password on the deployed app.
 - **Passwords:** the deployed app is on the internet and this repository is readable, so no account there may keep `demo1234`. `npm run db:seed:remote -w server` uses `HB_DEMO_PASSWORD` (12+ characters) or makes one up and prints it once. To change passwords later: `npm run set-password -w server -- --remote` (every staff account) or `-- --remote ama ben` (those accounts); each gets a random password, printed once, and is signed out everywhere. Set `HB_NEW_PASSWORD` to choose it instead.
+- **Adding people:** an admin adds one person on A1 · People. For a whole list, copy `people/example.csv` to `people/roster.csv`, fill it in, and run `npm run people -- --remote people/roster.csv`. Each person gets a 6-character password (e.g. `Bam#47`) saved in `people/logins-…csv`: hand them out privately, then delete the file. Everyone chooses their own (8 or more characters) at their first login. `people/` is kept out of git, except the example. Running the import again only adds people who are missing.
 - **Security in place:** HttpOnly, SameSite=Lax session cookies (only a hash is stored); role checks on every API route; requests that change anything, and the live socket, must come from the app's own pages (Origin check); 32 KB request bodies (1 MB for photos); a 5-try lock per account; security headers on every page and API answer (Content-Security-Policy, no framing, nosniff, HSTS) from `client/public/_headers` and `server/src/middleware/protect.ts`. `server/test/security.test.ts`, `server/test/bad-input.test.ts` and `e2e/tests/security.spec.ts` check them.
 - **Push keys:** keep the same VAPID pair for good; new keys stop every saved alert subscription. Without them the app still works and shows the in-app "come now" alert, but sends no push. `GET /api/admin/live` lists recent pushes and each push service's answer.
 

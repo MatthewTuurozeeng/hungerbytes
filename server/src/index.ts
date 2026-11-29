@@ -20,6 +20,7 @@ import { live } from "./routes/live";
 import { me } from "./routes/me";
 import { menu } from "./routes/menu";
 import { orders } from "./routes/orders";
+import { people } from "./routes/people";
 import { push } from "./routes/push";
 
 const app = new Hono<AppEnv>().basePath("/api");
@@ -51,6 +52,7 @@ app.route("/health", health);
 app.route("/images", images);
 app.route("/auth", auth);
 app.route("/live", live);
+app.route("/admin/people", people);
 app.route("/admin", admin);
 app.route("/counter", counter);
 app.route("/kitchen", kitchen);

@@ -132,13 +132,29 @@ export function StudentProvider({ children }: { children: ReactNode }) {
     else if (order === null) localStorage.removeItem(orderKey(userId));
   }, [userId, order]);
 
+  const loadBalance = useCallback(
+    () =>
+      api<{ balancePesewas: number }>("/me/balance").then((r) => {
+        setBalance(r.balancePesewas);
+        setBalanceFailed(false);
+      }),
+    [],
+  );
+  // The phone was put away: a new day (the full amount again) or a top-up meanwhile.
+  // If it can't load, the last balance stays.
   useEffect(() => {
-    api<{ balancePesewas: number }>("/me/balance")
-      .then((r) => setBalance(r.balancePesewas))
-      .catch(() => {
-        setBalance(null);
-        setBalanceFailed(true);
-      });
+    const back = () => {
+      if (document.visibilityState === "visible") loadBalance().catch(() => undefined);
+    };
+    document.addEventListener("visibilitychange", back);
+    return () => document.removeEventListener("visibilitychange", back);
+  }, [loadBalance]);
+
+  useEffect(() => {
+    loadBalance().catch(() => {
+      setBalance(null);
+      setBalanceFailed(true);
+    });
     api<{ order: CurrentOrder }>("/orders/current")
       .then((r) => setOrderState(r.order))
       .catch((e: unknown) => {
@@ -153,7 +169,7 @@ export function StudentProvider({ children }: { children: ReactNode }) {
         if (expiredAt) setNotice({ text: expiredNotice(expiredAt), tone: "warn" });
         setOrderState(null);
       });
-  }, [userId]);
+  }, [userId, loadBalance]);
 
   // Live position and status of the student's own order.
   useLive((m) => {
@@ -167,7 +183,10 @@ export function StudentProvider({ children }: { children: ReactNode }) {
     // Cancelled (here or in another tab), expired or paid: no open order any more.
     // The cancel reply and this message can come in either order; both say the same.
     if (m.status === "CANCELLED") return orderCancelled();
-    if (m.status === "PAID") setNotice({ text: PAID_NOTICE, tone: "good" });
+    if (m.status === "PAID") {
+      setNotice({ text: PAID_NOTICE, tone: "good" });
+      loadBalance().catch(() => undefined); // less what was just spent
+    }
     if (m.status === "EXPIRED") setNotice({ text: expiredNotice(m.deadline), tone: "warn" });
     if (!isOpen(m.status)) {
       setOrderState(null);

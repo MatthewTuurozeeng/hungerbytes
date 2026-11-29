@@ -6,6 +6,7 @@
  * `date` columns are the Accra calendar day, "YYYY-MM-DD".
  */
 import {
+  DAILY_MEAL_PLAN_PESEWAS,
   MENU_CATEGORIES,
   ORDER_STATUSES,
   PAYMENT_METHODS,
@@ -24,16 +25,26 @@ import {
 
 const now = sql`(strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))`;
 
-export const users = sqliteTable("users", {
-  id: text("id").primaryKey(),
-  username: text("username").notNull().unique(),
-  displayName: text("display_name").notNull(),
-  studentId: text("student_id"),
-  role: text("role", { enum: ROLES }).notNull(),
-  passwordHash: text("password_hash").notNull(),
-  salt: text("salt").notNull(),
-  createdAt: text("created_at").notNull().default(now),
-});
+export const users = sqliteTable(
+  "users",
+  {
+    id: text("id").primaryKey(),
+    username: text("username").notNull().unique(),
+    displayName: text("display_name").notNull(),
+    studentId: text("student_id"),
+    role: text("role", { enum: ROLES }).notNull(),
+    passwordHash: text("password_hash").notNull(),
+    salt: text("salt").notNull(),
+    createdAt: text("created_at").notNull().default(now),
+    /** Has the password they were handed: they choose their own before anything else. */
+    mustChangePassword: integer("must_change_password", { mode: "boolean" })
+      .notNull()
+      .default(false),
+    /** When the admin turned the account off. It can't log in; its orders stay on record. */
+    disabledAt: text("disabled_at"),
+  },
+  (t) => [uniqueIndex("users_student_id_idx").on(t.studentId)],
+);
 
 export const sessions = sqliteTable(
   "sessions",
@@ -47,12 +58,32 @@ export const sessions = sqliteTable(
   (t) => [index("sessions_user_idx").on(t.userId)],
 );
 
-/** The simulated Meal Plan (MealPlanService). One row per student. */
+/**
+ * The simulated Meal Plan (MealPlanService). One row per student. The balance is
+ * what is left of `balance_date`; on any later day it is the full daily amount
+ * again (see SimulatedMealPlan, the only reader).
+ */
 export const mealPlanAccounts = sqliteTable("meal_plan_accounts", {
   userId: text("user_id")
     .primaryKey()
     .references(() => users.id, { onDelete: "cascade" }),
-  balancePesewas: integer("balance_pesewas").notNull(),
+  balancePesewas: integer("balance_pesewas").notNull().default(DAILY_MEAL_PLAN_PESEWAS),
+  balanceDate: text("balance_date")
+    .notNull()
+    .default(sql`(date('now'))`),
+});
+
+/** Money the admin added to a student's Meal Plan for that day, and which admin. */
+export const mealPlanTopups = sqliteTable("meal_plan_topups", {
+  id: text("id").primaryKey(),
+  userId: text("user_id")
+    .notNull()
+    .references(() => users.id),
+  amountPesewas: integer("amount_pesewas").notNull(),
+  adminUserId: text("admin_user_id")
+    .notNull()
+    .references(() => users.id),
+  createdAt: text("created_at").notNull().default(now),
 });
 
 /** The unique order_id makes charging an order twice impossible. */

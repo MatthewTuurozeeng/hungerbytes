@@ -8,12 +8,16 @@ export interface User {
   displayName: string;
   studentId: string | null;
   role: Role;
+  /** Still has the password they were handed. Absent in a user kept by an older version. */
+  mustChangePassword?: boolean;
 }
 
 interface Session {
   /** undefined while the first /auth/me is loading; null when signed out. */
   user: User | null | undefined;
   login(username: string, password: string): Promise<User>;
+  /** First login: replace the password they were handed. */
+  choosePassword(password: string): Promise<void>;
   logout(): Promise<void>;
 }
 
@@ -73,6 +77,15 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     return r.user;
   }, []);
 
+  const choosePassword = useCallback(async (password: string) => {
+    const r = await api<{ user: User }>("/auth/password", {
+      method: "POST",
+      body: JSON.stringify({ password }),
+    });
+    remember(r.user);
+    setUser(r.user);
+  }, []);
+
   const logout = useCallback(async () => {
     await api("/auth/logout", { method: "POST" }).catch(() => undefined);
     remember(null);
@@ -84,7 +97,9 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   }, []);
 
   return (
-    <SessionContext.Provider value={{ user, login, logout }}>{children}</SessionContext.Provider>
+    <SessionContext.Provider value={{ user, login, choosePassword, logout }}>
+      {children}
+    </SessionContext.Provider>
   );
 }
 

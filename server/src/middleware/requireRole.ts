@@ -11,5 +11,6 @@ export const requireRole = (...roles: Role[]) =>
     const user = c.get("user");
     if (!user) return c.json({ error: "not_signed_in" }, 401);
     if (!roles.includes(user.role)) return c.json({ error: "forbidden" }, 403);
+    if (user.mustChangePassword) return c.json({ error: "must_change_password" }, 403);
     await next();
   });

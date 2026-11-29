@@ -40,6 +40,11 @@ type Route = [method: string, path: string, role: string | null];
 const routes = (id: string): Route[] => [
   ["POST", "/auth/login", null],
   ["POST", "/auth/logout", "ama"],
+  ["POST", "/auth/password", "ama"],
+  ["POST", "/admin/people", "admin"],
+  ["PATCH", `/admin/people/${id}`, "admin"],
+  ["POST", `/admin/people/${id}/password`, "admin"],
+  ["POST", `/admin/people/${id}/topup`, "admin"],
   ["POST", "/orders", "esi"],
   ["PATCH", "/orders/current", "esi"],
   ["DELETE", "/orders/current", "kofi"],

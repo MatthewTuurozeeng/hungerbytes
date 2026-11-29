@@ -2,6 +2,7 @@ import type { Role } from "@hungerbytes/core";
 import { lazy, Suspense, type ReactNode } from "react";
 import { BrowserRouter, Navigate, Route, Routes, useLocation } from "react-router";
 import { HOME, useSession } from "./lib/session";
+import { S1bChoosePassword } from "./login/S1bChoosePassword";
 import { S1Login } from "./login/S1Login";
 
 // Each role is its own chunk, so students never download staff code (section 5, layer 4).
@@ -28,6 +29,7 @@ function RequireRole({ role, children }: { role: Role; children: ReactNode }) {
   const location = useLocation();
   if (user === undefined) return <Loading />;
   if (user === null) return <Navigate to="/login" replace state={{ from: location.pathname }} />;
+  if (user.mustChangePassword) return <S1bChoosePassword />;
   if (user.role !== role) return <Navigate to={HOME[user.role]} replace />;
   return <Suspense fallback={<Loading />}>{children}</Suspense>;
 }

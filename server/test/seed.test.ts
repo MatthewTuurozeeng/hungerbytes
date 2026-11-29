@@ -15,7 +15,7 @@ async function seed() {
 }
 
 describe("seed", () => {
-  it("runs twice without errors and returns Ama with GH₵ 30.00", async () => {
+  it("runs twice without errors and returns Ama with GH₵ 110.00", async () => {
     await seed();
     await seed();
 
@@ -30,8 +30,8 @@ describe("seed", () => {
       .innerJoin(schema.mealPlanAccounts, eq(schema.mealPlanAccounts.userId, schema.users.id))
       .where(eq(schema.users.username, "ama"));
 
-    expect(ama).toEqual({ username: "ama", role: "student", balance: 3000 });
-    expect(formatGhs(ama!.balance)).toBe("GH₵ 30.00");
+    expect(ama).toEqual({ username: "ama", role: "student", balance: 11000 });
+    expect(formatGhs(ama!.balance)).toBe("GH₵ 110.00");
 
     expect(await db.$count(schema.users)).toBe(6);
     expect(await db.$count(schema.menuItems)).toBe(20);

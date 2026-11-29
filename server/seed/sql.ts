@@ -1,8 +1,9 @@
+import { DAILY_MEAL_PLAN_PESEWAS } from "@hungerbytes/core";
 import { hashPassword } from "../src/auth/password";
 import { DEMO_MENU, DEMO_PASSWORD, DEMO_SETTINGS, DEMO_USERS } from "./data";
 
-/** Quote a value for SQL. Only used on our own seed data. */
-function q(v: string | number | boolean | null): string {
+/** Quote a value for SQL. For the seed and the roster import, never for a request. */
+export function q(v: string | number | boolean | null): string {
   if (v === null) return "NULL";
   if (typeof v === "number") return String(v);
   if (typeof v === "boolean") return v ? "1" : "0";
@@ -41,8 +42,14 @@ export async function buildSeedSql(
         salt,
       }),
     );
-    if (u.balance !== undefined) {
-      out.push(insert("meal_plan_accounts", { user_id: u.id, balance_pesewas: u.balance }));
+    if (u.role === "student") {
+      out.push(
+        insert("meal_plan_accounts", {
+          user_id: u.id,
+          balance_pesewas: DAILY_MEAL_PLAN_PESEWAS,
+          balance_date: today,
+        }),
+      );
     }
   }
 

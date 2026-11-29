@@ -9,8 +9,6 @@ export const DEMO_USERS: {
   displayName: string;
   studentId: string | null;
   role: Role;
-  /** Meal Plan balance in pesewas; students only. */
-  balance?: number;
 }[] = [
   {
     id: "u_ama",
@@ -18,7 +16,6 @@ export const DEMO_USERS: {
     displayName: "Ama Mensah",
     studentId: "51232026",
     role: "student",
-    balance: 3000,
   },
   {
     id: "u_kofi",
@@ -26,7 +23,6 @@ export const DEMO_USERS: {
     displayName: "Kofi Boateng",
     studentId: "51242026",
     role: "student",
-    balance: 1500,
   },
   {
     id: "u_esi",
@@ -34,7 +30,6 @@ export const DEMO_USERS: {
     displayName: "Esi Owusu",
     studentId: "51252026",
     role: "student",
-    balance: 11000,
   },
   { id: "u_ben", username: "ben", displayName: "Ben", studentId: null, role: "counter" },
   { id: "u_akos", username: "akos", displayName: "Akos", studentId: null, role: "kitchen" },

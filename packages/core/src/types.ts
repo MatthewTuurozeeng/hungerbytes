@@ -1,4 +1,7 @@
 export const ROLES = ["student", "counter", "kitchen", "admin"] as const;
+/** Every student's Meal Plan for a day: GH₵ 110.00. What is not spent is not carried over. */
+export const DAILY_MEAL_PLAN_PESEWAS = 110_00;
+
 export type Role = (typeof ROLES)[number];
 
 export const ORDER_STATUSES = [

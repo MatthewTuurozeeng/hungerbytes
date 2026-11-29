@@ -8,6 +8,11 @@ export const today = () => new Date().toISOString().slice(0, 10);
 
 export async function seed() {
   const statements = await buildSeedSql(today());
+  // Different balances, so the tests have someone who can and can't afford things.
+  statements.push(
+    "UPDATE meal_plan_accounts SET balance_pesewas = 3000 WHERE user_id = 'u_ama'",
+    "UPDATE meal_plan_accounts SET balance_pesewas = 1500 WHERE user_id = 'u_kofi'",
+  );
   await env.DB.batch(statements.map((s) => env.DB.prepare(s)));
 }
 

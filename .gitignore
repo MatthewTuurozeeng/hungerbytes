@@ -10,3 +10,7 @@ playwright-report/
 test-results/
 backups/
 *.tsbuildinfo
+
+# Real people and their logins (npm run people): only the example is in git
+people/*
+!people/example.csv

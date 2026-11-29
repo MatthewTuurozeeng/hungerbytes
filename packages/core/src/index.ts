@@ -8,3 +8,4 @@ export * from "./expiry";
 export * from "./schemas";
 export * from "./timing";
 export * from "./history";
+export * from "./people";

@@ -102,7 +102,7 @@ async function prepareStudents() {
              'student', '${passwordHash}', '${salt}')
      ON CONFLICT (id) DO UPDATE SET password_hash = excluded.password_hash, salt = excluded.salt;`,
     `INSERT INTO meal_plan_accounts (user_id, balance_pesewas) VALUES ('u_${u}', ${BALANCE})
-     ON CONFLICT (user_id) DO UPDATE SET balance_pesewas = ${BALANCE};`,
+     ON CONFLICT (user_id) DO UPDATE SET balance_pesewas = ${BALANCE}, balance_date = date('now');`,
     `DELETE FROM login_attempts WHERE username = 'user:u_${u}';`,
   ]);
   const serverDir = join(dirname(fileURLToPath(import.meta.url)), "..", "..");

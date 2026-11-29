@@ -1,4 +1,4 @@
-import type { Live } from "@hungerbytes/core";
+import { SIGNED_OUT_CODE, type Live } from "@hungerbytes/core";
 import {
   createContext,
   useCallback,
@@ -43,7 +43,8 @@ function liveUrl() {
 
 export function LiveProvider({ children }: { children: ReactNode }) {
   const { user } = useSession();
-  const userId = user?.id;
+  // Nothing live until they have chosen their own password.
+  const userId = user?.mustChangePassword ? undefined : user?.id;
   const [status, setStatus] = useState<LiveStatus>("connecting");
   const listeners = useRef(new Set<Listener>());
 
@@ -105,7 +106,9 @@ export function LiveProvider({ children }: { children: ReactNode }) {
         }
       };
 
-      socket.onclose = () => {
+      socket.onclose = (e) => {
+        // The admin turned the account off or reset its password: ask who is signed in again.
+        if (e.code === SIGNED_OUT_CODE) return location.reload();
         if (ws === socket) scheduleRetry();
       };
     }
