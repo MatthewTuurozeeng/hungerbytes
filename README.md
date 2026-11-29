@@ -437,7 +437,7 @@ Build in this order. Each feature ends with something you can click through and 
 - Seed script: demo users with hashed passwords, balances, menu, today's stock, default settings.
 - Indexes on everything we search by: `orders(date, pin)`, `orders(date, status)`, `orders(user_id, date)`, `users(username)`, `sessions(token_hash)`.
 
-**Done when:** `db:seed:local` runs twice without errors (idempotent) and a test query returns Ama with GH₵ 30.00.
+**Done when:** `db:seed:local` runs twice without errors (idempotent) and a test query returns Ama with GH₵ 110.00.
 
 ---
 
@@ -711,11 +711,13 @@ Free-tier limits stop service when exceeded; they do not bill. They reset at 00:
 
 ## 14. Showcase script (about 6 minutes)
 
+**Before you start:** the script uses the sample accounts `ama`, `ben`, `akos` and `admin`, and the rush signs in as `ben` and `admin`, so keep them on (A1 · People) until the demo is over. Once Ama's order is charged she has GH₵ 0.00 left for the day: if you rehearse on the same day, top her up by GH₵ 110.00 on A1 · People first.
+
 1. **Problem (30 s):** the Hallmark queue, our research numbers.
-2. **Student (90 s):** log in as Ama → balance and live wait on S2 → add jollof and chicken → egg is blocked → confirm → PIN `482 19`.
-3. **Kitchen (30 s):** on a second screen, chicken drops by one; mark waakye sold out and show S3 update live.
+2. **Student (90 s):** log in as Ama → balance and live wait on S2 → GH₵ 110.00 for the day → add banku, kenkey platter, fufu and chicken thigh → exactly GH₵ 0.00 left, so egg is blocked ("Not enough balance") → confirm → her 5-digit PIN.
+3. **Kitchen (30 s):** on a second screen, chicken drops by one; mark red red sold out and show S3 update live.
 4. **Queue (60 s):** start `npm run rush` → Ama is in the virtual queue, the count falls → her phone buzzes "Come now".
-5. **Counter (60 s):** Ben types `482 19` → C2 → Enter → coupon prints. Press Enter twice to show the single charge.
+5. **Counter (60 s):** Ben types the PIN on Ama's phone → C2 → Enter → coupon prints. Press Enter twice to show the single charge.
 6. **Security (30 s):** as Ama, open `/counter` → bounced back; call the charge API → 403.
 7. **Admin (30 s):** change "come now" to 5 people → students called immediately; export the timing log and show seconds per student against the KLM estimate.
 8. **Close (30 s):** how this answers our how-might-we question.
