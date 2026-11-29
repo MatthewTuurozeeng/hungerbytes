@@ -31,15 +31,6 @@ export function isOpen(status: OrderStatus): boolean {
   return status === "WAITING" || status === "CALLED";
 }
 
-/** Students can edit or cancel until the order is charged. */
-export const canEdit = isOpen;
-export const canCancel = isOpen;
-
-/** Statuses whose portions go back to stock. */
-export function releasesStock(status: OrderStatus): boolean {
-  return status === "CANCELLED" || status === "EXPIRED";
-}
-
 export function orderTotal(items: readonly OrderItem[]): number {
   return items.reduce((sum, i) => sum + i.qty * i.pricePesewas, 0);
 }
@@ -82,7 +73,7 @@ export function editOrder(
   order: Order,
   items: readonly OrderItem[],
 ): Result<Order, "not_editable" | "empty_order" | "duplicate_item" | "bad_quantity"> {
-  if (!canEdit(order.status)) return { ok: false, error: "not_editable" };
+  if (!isOpen(order.status)) return { ok: false, error: "not_editable" };
   if (items.length === 0) return { ok: false, error: "empty_order" };
   if (new Set(items.map((i) => i.itemId)).size !== items.length) {
     return { ok: false, error: "duplicate_item" };

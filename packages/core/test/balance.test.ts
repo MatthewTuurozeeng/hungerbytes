@@ -5,7 +5,6 @@ import {
   cartTotal,
   formatGhs,
   leftLabel,
-  pricedItems,
   remaining,
   type MenuItem,
 } from "../src";
@@ -38,10 +37,8 @@ describe("balance", () => {
     expect(canAffordItems(2900, [menu.jollof, menu.chicken])).toBe(false);
   });
 
-  it("totals and prices by id", () => {
-    const items = pricedItems(Object.values(menu), ["jollof", "fish", "nope"]);
-    expect(items.map((i) => i.id)).toEqual(["jollof", "fish"]);
-    expect(cartTotal(items)).toBe(3500);
+  it("totals a cart", () => {
+    expect(cartTotal([menu.jollof, menu.fish])).toBe(3500);
   });
 });
 

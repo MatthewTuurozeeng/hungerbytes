@@ -15,7 +15,7 @@ import { BackLink, Button, Chip, DishRow } from "../../ui";
 import { MenuSections } from "./MenuSections";
 import { useStudent } from "./StudentContext";
 
-export const itemsLabel = (n: number) => `${n} item${n === 1 ? "" : "s"}`;
+const itemsLabel = (n: number) => `${n} item${n === 1 ? "" : "s"}`;
 
 /**
  * S3 · Today's menu. Portions update live; sold-out dishes show a plain

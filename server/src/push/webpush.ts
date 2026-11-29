@@ -43,7 +43,7 @@ export function isPushEndpoint(url: string): boolean {
 
 /* ---- base64url ------------------------------------------------------------ */
 
-export function b64url(bytes: Uint8Array | ArrayBuffer): string {
+function b64url(bytes: Uint8Array | ArrayBuffer): string {
   const b = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
   let s = "";
   for (const x of b) s += String.fromCharCode(x);

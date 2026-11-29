@@ -57,17 +57,3 @@ export function whoToCall<T extends Queued>(
     .filter((o) => o.status === "WAITING" && peopleAhead(o, orders) <= settings.callAtPeopleLeft)
     .sort((a, b) => a.ticket - b.ticket);
 }
-
-/** Live position of every open order, for the `order` message to each student. */
-export function queuePositions(
-  orders: readonly Queued[],
-  serviceSec: number,
-): Map<string, { ahead: number; waitSec: number }> {
-  const out = new Map<string, { ahead: number; waitSec: number }>();
-  for (const o of orders) {
-    if (!isOpen(o.status)) continue;
-    const ahead = peopleAhead(o, orders);
-    out.set(o.id, { ahead, waitSec: estimatedWaitSeconds(ahead, serviceSec) });
-  }
-  return out;
-}

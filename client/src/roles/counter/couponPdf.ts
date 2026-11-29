@@ -22,7 +22,7 @@ export function setCouponOutput(o: CouponOutput) {
 }
 
 /** The coupon's text, line by line, as on the C3 preview. */
-export function couponLines(receipt: ChargeReceipt, counter: string) {
+function couponLines(receipt: ChargeReceipt, counter: string) {
   const walkup = receipt.paymentMethod !== "meal_plan";
   const lines: { text: string; bold?: boolean; size?: number }[] = [
     { text: "HALLMARK COUPON", bold: true, size: 14 },
@@ -79,7 +79,7 @@ function wrap(text: string, max: number): string[] {
 const MM = 72 / 25.4;
 
 /** A one-page PDF of the coupon, 80 mm wide like the receipt paper. */
-export function couponPdf(receipt: ChargeReceipt, counter: string): Blob {
+function couponPdf(receipt: ChargeReceipt, counter: string): Blob {
   const width = 80 * MM;
   const margin = 5 * MM;
   const rows = couponLines(receipt, counter).flatMap((l) => {

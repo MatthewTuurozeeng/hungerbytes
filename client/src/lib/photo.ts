@@ -7,7 +7,7 @@ const SIDE = 640;
  * centre, 640 × 640, and under the server's size limit. Phone photos are
  * several MB; this makes them about 60–120 KB.
  */
-export async function shrinkPhoto(file: File): Promise<Blob> {
+async function shrinkPhoto(file: File): Promise<Blob> {
   // createImageBitmap applies the photo's rotation (EXIF), so it isn't sideways.
   const bitmap = await createImageBitmap(file);
   const crop = Math.min(bitmap.width, bitmap.height);

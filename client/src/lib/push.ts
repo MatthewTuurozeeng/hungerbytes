@@ -12,7 +12,7 @@ import { ApiError, api } from "./api";
  */
 export type PushState = "on" | "off" | "ios-install" | "denied" | "unsupported";
 
-export function isIos(): boolean {
+function isIos(): boolean {
   return (
     /iPad|iPhone|iPod/.test(navigator.userAgent) ||
     // iPadOS reports itself as a Mac with touch.

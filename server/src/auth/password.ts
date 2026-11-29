@@ -12,7 +12,7 @@
  *   password_hash = "pbkdf2-sha256$50000$<base64 hash>", salt = "<base64 salt>"
  */
 
-export const PBKDF2_ITERATIONS = 50_000;
+const PBKDF2_ITERATIONS = 50_000;
 const KEY_BITS = 256;
 
 const enc = new TextEncoder();

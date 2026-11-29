@@ -610,6 +610,3 @@ export function FoodArt({
     </svg>
   );
 }
-
-/** Dish IDs that have their own drawing (for tests and the kitchen). */
-export const ILLUSTRATED = Object.keys(ART);

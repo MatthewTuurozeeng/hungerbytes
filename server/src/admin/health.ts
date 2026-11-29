@@ -20,7 +20,7 @@ export const FREE_TIER = {
  * requests and ~6,500 rows written at 800 orders). Includes logging in, the
  * menu, live updates, the counter and the coupon.
  */
-export const PER_ORDER = {
+const PER_ORDER = {
   workerRequests: 10,
   durableObjectRequests: 10,
   d1RowsWritten: 8,

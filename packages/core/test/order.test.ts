@@ -8,7 +8,6 @@ import {
   isOpen,
   orderTotal,
   portions,
-  releasesStock,
 } from "../src";
 import { line, menu, order } from "./fixtures";
 
@@ -43,9 +42,6 @@ describe("canMove", () => {
 describe("status helpers", () => {
   it("only WAITING and CALLED are in the queue", () => {
     expect(ORDER_STATUSES.filter(isOpen)).toEqual(["WAITING", "CALLED"]);
-  });
-  it("only CANCELLED and EXPIRED return portions", () => {
-    expect(ORDER_STATUSES.filter(releasesStock)).toEqual(["CANCELLED", "EXPIRED"]);
   });
 });
 

@@ -8,7 +8,7 @@ import { useStudent } from "./StudentContext";
 import { BrandName } from "../../ui/BrandName";
 
 /** "Counter is busy · about 8 min wait", from the live queue. */
-export function waitLine({ waitSec, queueTriggerMinutes, open }: MenuToday["counter"]): string {
+function waitLine({ waitSec, queueTriggerMinutes, open }: MenuToday["counter"]): string {
   if (!open) return "Counter closed · nobody is serving yet";
   if (waitSec < 60) return "No queue · come straight to the counter";
   const min = Math.ceil(waitSec / 60);

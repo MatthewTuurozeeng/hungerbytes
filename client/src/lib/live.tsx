@@ -23,7 +23,7 @@ import { useSession } from "./session";
 
 export type LiveStatus = "connecting" | "open" | "reconnecting";
 
-export const BACKOFF_MS = [1000, 2000, 5000];
+const BACKOFF_MS = [1000, 2000, 5000];
 const HEARTBEAT_EVERY_MS = 20_000;
 const HEARTBEAT_TIMEOUT_MS = 10_000;
 

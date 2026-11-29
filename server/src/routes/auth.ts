@@ -9,7 +9,7 @@ import type { AppEnv } from "../env";
 
 /** After this many wrong passwords in a row, the username is locked for LOCK_MINUTES. */
 export const MAX_FAILURES = 5;
-export const LOCK_MINUTES = 5;
+const LOCK_MINUTES = 5;
 
 const startSession = (c: Context<AppEnv>, token: string, expires: Date) =>
   setCookie(c, SESSION_COOKIE, token, {

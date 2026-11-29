@@ -1,6 +1,6 @@
 # HungerBytes: Developer Handoff
 
-Everything needed to build the HungerBytes screens in code (Next.js + Tailwind CSS v4 suggested), taken from the Figma file *HungerBytes* (pages: **Mealplan Users App** and **Staff: Counter, Kitchen, Admin**).
+The design the HungerBytes screens were built from, taken from the Figma file *HungerBytes* (pages: **Mealplan Users App** and **Staff: Counter, Kitchen, Admin**).
 
 **Where the numbers come from**
 - **Read directly from Figma:** colours, text styles, and the Button, Chip and Dish row components, plus the S3 menu screen layout. These are exact.
@@ -11,24 +11,9 @@ Everything needed to build the HungerBytes screens in code (Next.js + Tailwind C
 | Path | What it is |
 |---|---|
 | `tokens/hungerbytes.tokens.json` | All design tokens in the standard DTCG format (works with Style Dictionary or Tokens Studio) |
-| `styles/globals.css` | Drop-in `app/globals.css` for Tailwind v4: every token as a Tailwind class, plus screen/card helpers |
-| `components/fonts.ts` | Loads Space Grotesk and Inter with `next/font` |
-| `components/Button.tsx`, `Chip.tsx`, `DishRow.tsx` | The three shared Figma components as React components |
 | `screens/*.png` | All 16 screens at design size, for visual reference |
 
-## Quick start
-
-1. Copy `styles/globals.css` to `app/globals.css`.
-2. Copy `components/` into your project.
-3. In `app/layout.tsx`:
-   ```tsx
-   import "./globals.css";
-   import { spaceGrotesk, inter } from "@/components/fonts";
-   export default function RootLayout({ children }: { children: React.ReactNode }) {
-     return <html lang="en" className={`${spaceGrotesk.variable} ${inter.variable}`}><body>{children}</body></html>;
-   }
-   ```
-4. Use the tokens as classes: `bg-app`, `text-ink`, `text-muted`, `border-line`, `rounded-card`, `text-screen font-display font-bold`, `<Button variant="primary">`.
+The code is in the app itself: the theme in `client/src/ui/theme.css`, and the shared Button, Chip and Dish row in `client/src/ui/`.
 
 ## 1. Colours
 
@@ -135,8 +120,6 @@ The exported screens are the version **before** the heuristic-evaluation fixes. 
 7. S3 disables Add on unaffordable items, with "Not enough balance" under the price (`DishRow state="unaffordable"`).
 8. S2's "Today" list comes from the same menu data as S3; banku is on the menu; sold-out items are left off S2.
 9. S5 says "Charged to your Meal Plan at the counter".
-
-`DishRow.tsx` already includes fixes 6 (labels), 7 and the sold-out tag (finding 16).
 
 ## 6. Accessibility checklist
 

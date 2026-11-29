@@ -43,9 +43,3 @@ export function generatePin(
 export function formatPin(pin: string): string {
   return `${pin.slice(0, 3)} ${pin.slice(3)}`;
 }
-
-/** What the counter typed → the stored form, or null if it is not 5 digits. "482 19" → "48219". */
-export function normalizePin(input: string): string | null {
-  const digits = input.replace(/\s+/g, "");
-  return PIN_RE.test(digits) ? digits : null;
-}

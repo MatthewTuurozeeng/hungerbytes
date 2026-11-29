@@ -1,4 +1,4 @@
-import type { ItemId, MenuItem, Pesewas } from "./types";
+import type { MenuItem, Pesewas } from "./types";
 
 /** A cart line: the price of one portion, and how many (1 if not given). */
 type Priced = Pick<MenuItem, "pricePesewas"> & { qty?: number };
@@ -20,11 +20,6 @@ export function canAfford(balance: Pesewas, cart: readonly Priced[], item: Price
 /** Can the whole cart be paid for? Checked at confirm, at edit and again at the counter. */
 export function canAffordItems(balance: Pesewas, cart: readonly Priced[]): boolean {
   return remaining(balance, cart) >= 0;
-}
-
-/** Look up prices for a list of item IDs. Unknown IDs are left out. */
-export function pricedItems(menu: readonly MenuItem[], ids: readonly ItemId[]): MenuItem[] {
-  return ids.flatMap((id) => menu.filter((m) => m.id === id));
 }
 
 /** 1500 → "GH₵ 15.00". Formatting only; never parse this back. */

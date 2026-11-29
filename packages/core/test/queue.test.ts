@@ -1,12 +1,5 @@
 import { describe, expect, it } from "vitest";
-import {
-  DEFAULT_SETTINGS,
-  peopleAhead,
-  queuePositions,
-  serviceSeconds,
-  startStatus,
-  whoToCall,
-} from "../src";
+import { DEFAULT_SETTINGS, peopleAhead, serviceSeconds, startStatus, whoToCall } from "../src";
 import type { OrderStatus } from "../src";
 
 const q = (ticket: number, status: OrderStatus = "WAITING") => ({
@@ -91,14 +84,5 @@ describe("whoToCall", () => {
     const orders = [q(1, "CALLED"), q(2, "CALLED"), q(3, "CALLED"), q(4), q(5), q(6), q(7)];
     expect(whoToCall(orders, { callAtPeopleLeft: 3 }).map((o) => o.ticket)).toEqual([4]);
     expect(whoToCall(orders, { callAtPeopleLeft: 5 }).map((o) => o.ticket)).toEqual([4, 5, 6]);
-  });
-});
-
-describe("queuePositions", () => {
-  it("gives every open order its ahead count and wait", () => {
-    const pos = queuePositions([q(1, "PAID"), q(2, "CALLED"), q(3), q(4)], 30);
-    expect(pos.get("t1")).toBeUndefined();
-    expect(pos.get("t2")).toEqual({ ahead: 0, waitSec: 0 });
-    expect(pos.get("t4")).toEqual({ ahead: 2, waitSec: 60 });
   });
 });

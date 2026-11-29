@@ -4,7 +4,7 @@ import { addDishWithPhoto } from "../../lib/photo";
 import { Button } from "../../ui";
 import { CATEGORY_LABEL } from "../../ui/food/FoodImage";
 
-export const inputClass =
+const inputClass =
   "min-h-11 rounded-button border-[1.5px] border-line-strong bg-surface px-3 text-body focus-visible:outline-2 focus-visible:outline-info";
 
 /** "12.50" or "12" → 1250 pesewas; null if it isn't a price. */

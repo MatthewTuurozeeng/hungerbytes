@@ -58,7 +58,7 @@ function looksLike(type: string, b: Uint8Array): boolean {
   return ascii(0, 4) === "RIFF" && ascii(8, 12) === "WEBP";
 }
 
-export function toBase64(bytes: Uint8Array): string {
+function toBase64(bytes: Uint8Array): string {
   let s = "";
   for (let i = 0; i < bytes.length; i += 0x8000) {
     s += String.fromCharCode(...bytes.subarray(i, i + 0x8000));

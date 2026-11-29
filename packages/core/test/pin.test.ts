@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cryptoRandomInt, formatPin, generatePin, isConfusingPin, normalizePin } from "../src";
+import { cryptoRandomInt, formatPin, generatePin, isConfusingPin } from "../src";
 
 /** A random source that returns the given numbers in order. */
 const seq = (...ns: number[]) => {
@@ -59,13 +59,6 @@ describe("isConfusingPin", () => {
   );
 });
 
-describe("formatPin / normalizePin", () => {
+describe("formatPin", () => {
   it("shows 48219 as 482 19", () => expect(formatPin("48219")).toBe("482 19"));
-  it("reads what the counter typed", () => {
-    expect(normalizePin("482 19")).toBe("48219");
-    expect(normalizePin(" 48219 ")).toBe("48219");
-    expect(normalizePin("4821")).toBeNull();
-    expect(normalizePin("482191")).toBeNull();
-    expect(normalizePin("48a19")).toBeNull();
-  });
 });

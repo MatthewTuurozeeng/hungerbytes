@@ -203,8 +203,8 @@ interface ErrorLog {
 const ERRORS_KEY = "errors";
 const MAX_RECENT_ERRORS = 20;
 
-export const HEARTBEAT_PING = "ping";
-export const HEARTBEAT_PONG = "pong";
+const HEARTBEAT_PING = "ping";
+const HEARTBEAT_PONG = "pong";
 
 export class Hallmark extends DurableObject<Env> {
   private db: Db;

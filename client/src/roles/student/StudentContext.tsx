@@ -45,10 +45,10 @@ interface Student {
   offline: boolean;
 }
 
-export const CANCELLED_NOTICE = "Order cancelled. Nothing was charged.";
-export const PAID_NOTICE = "Paid ✓ Collect your food with your coupon.";
+const CANCELLED_NOTICE = "Order cancelled. Nothing was charged.";
+const PAID_NOTICE = "Paid ✓ Collect your food with your coupon.";
 /** F11: the hold ran out before the student reached the counter. */
-export const expiredNotice = (at: string) =>
+const expiredNotice = (at: string) =>
   `Your order expired at ${clock(at)}. Nothing was charged. The food went back on the menu.`;
 
 /** A line on S2 about the last order; `warn` when it didn't go the student's way. */

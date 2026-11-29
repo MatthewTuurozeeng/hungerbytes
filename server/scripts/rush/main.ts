@@ -3,7 +3,7 @@
  *
  *   npm run rush                         local (`npm run dev` must be running)
  *   npm run rush -- --fast               10× faster, for a quick local check
- *   npm run rush -- --url https://hungerbytes.<account>.workers.dev --remote
+ *   npm run rush -- --url https://hungerbytes.mealplan.workers.dev --remote
  *
  * 40 students confirm over 2 minutes; a cashier bot charges every 25 s; four
  * students cancel; one never comes. It prints a timeline and checks that:

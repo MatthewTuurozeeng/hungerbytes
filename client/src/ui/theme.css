@@ -1,7 +1,6 @@
 /*
-  HungerBytes theme for Tailwind CSS v4, from HungerBytes_Dev_Handoff/styles/globals.css.
-  Adapted for Vite: fonts come from @fontsource (see src/main.tsx) instead of next/font,
-  so --font-space-grotesk and --font-inter are defined here.
+  HungerBytes theme for Tailwind CSS v4. Its tokens come from the Figma file
+  (HungerBytes_Dev_Handoff/tokens). Fonts come from @fontsource (see src/main.tsx).
 */
 @import "tailwindcss";
 

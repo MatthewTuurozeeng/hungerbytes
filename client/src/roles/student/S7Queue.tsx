@@ -5,7 +5,7 @@ import { BackLink, Button, Chip } from "../../ui";
 import { useNow } from "./S5Order";
 import { useStudent } from "./StudentContext";
 
-export const aboutMin = (waitSec: number) => `About ${Math.max(1, Math.ceil(waitSec / 60))} min`;
+const aboutMin = (waitSec: number) => `About ${Math.max(1, Math.ceil(waitSec / 60))} min`;
 
 /**
  * S7 · Virtual queue. People ahead counts down live as the counter serves;
