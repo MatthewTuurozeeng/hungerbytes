@@ -127,25 +127,20 @@ body {
   }
 }
 
-/* Coupon printing (F8): 80 mm receipt paper; only the coupon is printed. */
-@page {
-  size: 80mm auto;
-  margin: 4mm;
-}
+/*
+ * Coupon printing (F8): only the coupon is printed, on 80 mm receipt paper. The
+ * rest takes no space, so it can't add blank pages; what the coupon sits in
+ * leaves no padding or border around it. Coupon.tsx sets the page size.
+ */
 @media print {
-  body * {
-    visibility: hidden;
+  html:has(.print-coupon) {
+    background: none;
   }
-  .print-coupon,
-  .print-coupon * {
-    visibility: visible;
+  body:has(.print-coupon) *:not(:has(.print-coupon), .print-coupon, .print-coupon *) {
+    display: none;
   }
-  .print-coupon {
-    position: absolute;
-    inset: 0 auto auto 0;
-    width: 72mm;
-    border: none;
-    padding: 0;
+  body :has(.print-coupon) {
+    display: contents;
   }
 }
 

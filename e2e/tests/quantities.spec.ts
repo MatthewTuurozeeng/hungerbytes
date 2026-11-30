@@ -81,8 +81,9 @@ test.describe("Quantities: more than one portion of a dish", () => {
     await ben.waitForTimeout(1000);
     await ben.keyboard.press("Enter");
     await expect(ben.getByText("Meal Plan charged GH₵ 74.00")).toBeVisible();
-    await expect(ben.getByLabel("Coupon preview")).toContainText("Fufu ×2");
-    await expect(ben.getByLabel("Coupon preview")).toContainText("Chicken thigh ×2");
+    const coupon = ben.getByLabel("Coupon preview");
+    await expect(coupon.getByRole("row", { name: "Fufu 2 40.00" })).toBeVisible();
+    await expect(coupon.getByRole("row", { name: "Chicken thigh 2 30.00" })).toBeVisible();
   });
 
   test("+ stops at what is left", async ({ browser }) => {

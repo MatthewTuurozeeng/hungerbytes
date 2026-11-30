@@ -111,7 +111,9 @@ test.describe("Order history", () => {
     const details = ben.getByRole("complementary", { name: "Order details" });
     await expect(details).toContainText("Meal Plan + MoMo GH₵ 8.00");
     await expect(details).toContainText("Ben");
-    await expect(details.getByLabel("Coupon preview")).toContainText("Coca-Cola ×1");
+    await expect(
+      details.getByLabel("Coupon preview").getByRole("row", { name: /^Coca-Cola 1 8\.00$/ }),
+    ).toBeVisible();
     const download = ben.waitForEvent("download");
     await details.getByRole("button", { name: "Download coupon again (F5)" }).click();
     expect((await download).suggestedFilename()).toBe(`coupon-${kofi.ticket}.pdf`);

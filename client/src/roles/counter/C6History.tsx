@@ -302,10 +302,12 @@ export function C6History({ onBack }: { onBack(): void }) {
                 <dt className="text-muted">Order ID</dt>
                 <dd className="break-all">{selected.id}</dd>
               </dl>
-              <Coupon
-                receipt={receiptOf(selected)}
-                counter={`Counter · ${selected.servedBy ?? ""}`}
-              />
+              <div className="self-center">
+                <Coupon
+                  receipt={receiptOf(selected)}
+                  counter={`Counter · ${selected.servedBy ?? ""}`}
+                />
+              </div>
               <Button variant="secondary" onClick={() => reprint(selected)}>
                 {pdf ? "Download coupon again (F5)" : "Reprint coupon (F5)"}
               </Button>

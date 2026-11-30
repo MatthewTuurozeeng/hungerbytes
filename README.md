@@ -370,7 +370,7 @@ The daily Meal Plan balance is tested in `daily-balance`. In the Figma file S8 i
 
 **Counter keys:** Enter = main action, Esc = back, **F2** walk-up, **F3** find by name, **F4** edit the order, **F5** reprint the coupon, **F6** history, **F9** charge a walk-up.
 
-**Coupons:** 80 mm wide. The **Printer | PDF** switch on C1 is remembered on that computer; PDF is for demos and downloads `coupon-<ticket>.pdf` instead of printing.
+**Coupons:** centred, with the items, quantities and amounts in a table, on a page sized to the content (up to 80 mm wide). The **Printer | PDF** switch on C1 is remembered on that computer; PDF is for demos and downloads `coupon-<ticket>.pdf` instead of printing.
 
 **iPhone alerts** only work once the app is added to the Home Screen; the app shows how. Anyone without push gets a full-screen banner with sound and vibration while the app is open.
 

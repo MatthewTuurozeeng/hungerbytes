@@ -72,7 +72,8 @@ test.describe("F8 · counter: find, check, charge, print", () => {
     await expect(ben.getByText(/New balance: GH₵ 0\.00/)).toBeVisible();
     const coupon = ben.getByLabel("Coupon preview");
     await expect(coupon).toContainText("HALLMARK COUPON");
-    await expect(coupon).toContainText("Jollof rice ×1");
+    await expect(coupon.getByRole("row", { name: "Jollof rice 1 15.00" })).toBeVisible();
+    await expect(coupon.getByRole("row", { name: "Total 30.00" })).toBeVisible();
     await expect.poll(() => prints(ben)).toBe(1);
 
     const charges = sql<{ n: number }>(
@@ -203,8 +204,14 @@ test.describe("F8 · coupon as a PDF (demo), and the full amount at the counter"
     for await (const chunk of stream) pdf += String(chunk);
     expect(pdf.startsWith("%PDF-1.4")).toBe(true);
     expect(pdf).toContain("(HALLMARK COUPON)");
-    expect(pdf).toContain("(Paper bag \\3271) Tj"); // "×" in WinAnsi
-    expect(pdf).toContain("(Coca-Cola \\3271) Tj");
+    for (const cell of ["Item", "Qty", "Paper bag", "Coca-Cola", "8.00", "Total", "29.00"]) {
+      expect(pdf).toContain(`(${cell}) Tj`);
+    }
+    expect(pdf).toContain("(Amount \\(GHS\\)) Tj"); // no "₵" in the built-in PDF fonts
+    // A small page, no wider than the receipt paper (80 mm = 227 pt).
+    const [, w, h] = /MediaBox \[0 0 ([\d.]+) ([\d.]+)\]/.exec(pdf)!;
+    expect(Number(w)).toBeLessThanOrEqual(227);
+    expect(Number(h)).toBeLessThan(300);
     expect(pdf).toContain(`(Order ID ${ama.id}) Tj`);
     expect(pdf).toContain("(Student ID 51232026) Tj");
     await expect(ben.getByText(`Coupon saved as coupon-${ticket}.pdf.`)).toBeVisible();
@@ -296,7 +303,7 @@ test.describe("F8 · counter edits an order at the desk", () => {
     const coupon = ben.getByLabel("Coupon preview");
     await expect(coupon).toContainText(`Order ID ${id}`);
     await expect(coupon).toContainText("Student ID 51232026");
-    await expect(coupon).toContainText("Paper bag ×1");
+    await expect(coupon.getByRole("row", { name: "Paper bag 1 2.00" })).toBeVisible();
     await expect.poll(() => prints(ben)).toBe(1);
   });
 });

@@ -1,5 +1,6 @@
-import { formatGhs, type ChargeReceipt } from "@hungerbytes/core";
+import type { ChargeReceipt } from "@hungerbytes/core";
 import { clock } from "../../lib/time";
+import { amount } from "./Coupon";
 
 /**
  * Where the coupon goes: the receipt printer, or a PDF download (for the demo,
@@ -21,30 +22,6 @@ export function setCouponOutput(o: CouponOutput) {
   localStorage.setItem(OUTPUT_KEY, o);
 }
 
-/** The coupon's text, line by line, as on the C3 preview. */
-function couponLines(receipt: ChargeReceipt, counter: string) {
-  const walkup = receipt.paymentMethod !== "meal_plan";
-  const lines: { text: string; bold?: boolean; size?: number }[] = [
-    { text: "HALLMARK COUPON", bold: true, size: 14 },
-    { text: `#${receipt.ticket} · ${clock(receipt.paidAt)} · ${counter}` },
-    { text: `Order ID ${receipt.orderId}`, size: 8 },
-  ];
-  if (receipt.studentId) lines.push({ text: `Student ID ${receipt.studentId}`, bold: true });
-  if (walkup) {
-    const how = receipt.paymentMethod === "cash" ? "Cash" : "Mobile money";
-    lines.push({ text: `Walk-up · ${how}`, bold: true });
-  }
-  for (const i of receipt.items) lines.push({ text: `${i.name} ×${i.qty}`, size: 11 });
-  if (walkup) lines.push({ text: `Paid ${formatGhs(receipt.totalPesewas)}`, bold: true });
-  if (receipt.differenceMethod) {
-    lines.push({
-      text: `+ ${receipt.differenceMethod === "cash" ? "Cash" : "MoMo"} paid`,
-      bold: true,
-    });
-  }
-  return lines;
-}
-
 /**
  * The built-in PDF fonts only cover Latin-1, so "GH₵" becomes "GHS", "·" and
  * "×" stay (both are in WinAnsi) and anything else outside it becomes "?".
@@ -62,38 +39,178 @@ function pdfText(s: string): string {
   return out;
 }
 
-/** Long dish names wrap rather than run off the 80 mm paper. */
-function wrap(text: string, max: number): string[] {
+/** Helvetica and Helvetica-Bold glyph widths (per 1000), for characters 32 to 126. */
+const REGULAR = [
+  278, 278, 355, 556, 556, 889, 667, 191, 333, 333, 389, 584, 278, 333, 278, 278, 556, 556, 556,
+  556, 556, 556, 556, 556, 556, 556, 278, 278, 584, 584, 584, 556, 1015, 667, 667, 722, 722, 667,
+  611, 778, 722, 278, 500, 667, 556, 833, 722, 778, 667, 778, 722, 667, 611, 722, 667, 944, 667,
+  667, 611, 278, 278, 278, 469, 556, 333, 556, 556, 500, 556, 556, 278, 556, 556, 222, 222, 500,
+  222, 833, 556, 556, 556, 556, 333, 500, 278, 556, 500, 722, 500, 500, 500, 334, 260, 334, 584,
+];
+const BOLD = [
+  278, 333, 474, 556, 556, 889, 722, 238, 333, 333, 389, 584, 278, 333, 278, 278, 556, 556, 556,
+  556, 556, 556, 556, 556, 556, 556, 333, 333, 584, 584, 584, 611, 975, 722, 722, 722, 722, 667,
+  611, 778, 722, 278, 556, 722, 611, 833, 722, 778, 667, 778, 722, 667, 611, 722, 667, 944, 667,
+  667, 611, 333, 278, 333, 584, 556, 333, 556, 611, 556, 611, 556, 333, 611, 611, 278, 278, 556,
+  278, 889, 611, 611, 611, 611, 389, 556, 333, 611, 556, 778, 556, 556, 500, 389, 280, 389, 584,
+];
+
+/** How wide the text comes out, in points. */
+function textWidth(text: string, size: number, bold = false): number {
+  // Count each escaped character ("\267", "\(") as the one glyph it draws.
+  const glyphs = pdfText(text).match(/\\\d{3}|\\.|./g) ?? [];
+  const units = glyphs.reduce((sum, g) => {
+    if (g === "\\267") return sum + 278; // "·"
+    if (g.length === 4) return sum + 600;
+    return sum + (bold ? BOLD : REGULAR)[g.charCodeAt(g.length - 1) - 32]!;
+  }, 0);
+  return (units * size) / 1000;
+}
+
+/** Long names wrap rather than run out of their space; a word too long for it is split. */
+function wrap(text: string, size: number, bold: boolean, max: number): string[] {
   const out: string[] = [];
   let line = "";
   for (const word of text.split(" ")) {
-    if (line && line.length + 1 + word.length > max) {
-      out.push(line);
-      line = word;
-    } else line = line ? `${line} ${word}` : word;
+    const longer = line ? `${line} ${word}` : word;
+    if (textWidth(longer, size, bold) <= max) {
+      line = longer;
+      continue;
+    }
+    if (line) out.push(line);
+    line = "";
+    for (const ch of word) {
+      if (line && textWidth(line + ch, size, bold) > max) {
+        out.push(line);
+        line = "";
+      }
+      line += ch;
+    }
   }
   if (line) out.push(line);
   return out;
 }
 
 const MM = 72 / 25.4;
+const MARGIN = 4 * MM;
+/** The receipt paper's width less the margins: the widest the content gets. */
+const MAX_CONTENT = 80 * MM - MARGIN * 2;
+const TABLE_SIZE = 9;
+const PAD_X = 5;
+const PAD_Y = 3;
+const GAP = 6;
+const LEADING = 1.35;
 
-/** A one-page PDF of the coupon, 80 mm wide like the receipt paper. */
-function couponPdf(receipt: ChargeReceipt, counter: string): Blob {
-  const width = 80 * MM;
-  const margin = 5 * MM;
-  const rows = couponLines(receipt, counter).flatMap((l) => {
-    const size = l.size ?? 10;
-    return wrap(l.text, Math.floor(36 * (10 / size))).map((text) => ({ ...l, text, size }));
-  });
-  const height = margin * 2 + rows.reduce((h, r) => h + r.size * 1.45, 0);
+type Line = { text: string; size: number; bold: boolean };
 
-  let y = height - margin;
-  const ops = rows.map((r) => {
-    y -= r.size * 1.45;
-    const font = r.bold ? "F2" : "F1";
-    return `BT /${font} ${r.size} Tf ${margin.toFixed(2)} ${(y + r.size * 0.3).toFixed(2)} Td (${pdfText(r.text)}) Tj ET`;
+/** The lines above and below the table, as on the C3 preview. */
+function couponText(receipt: ChargeReceipt, counter: string) {
+  const above: Line[] = [
+    { text: "HALLMARK COUPON", bold: true, size: 14 },
+    { text: `#${receipt.ticket} · ${clock(receipt.paidAt)} · ${counter}`, bold: false, size: 9 },
+    { text: `Order ID ${receipt.orderId}`, bold: false, size: 8 },
+  ];
+  if (receipt.studentId) {
+    above.push({ text: `Student ID ${receipt.studentId}`, bold: true, size: 9 });
+  }
+  if (receipt.paymentMethod !== "meal_plan") {
+    const how = receipt.paymentMethod === "cash" ? "Cash" : "Mobile money";
+    above.push({ text: `Walk-up · ${how}`, bold: true, size: 10 });
+  }
+  const below: Line[] = [];
+  if (receipt.differenceMethod) {
+    const how = receipt.differenceMethod === "cash" ? "Cash" : "MoMo";
+    below.push({ text: `+ ${how} paid`, bold: true, size: 9 });
+  }
+  const fit = (l: Line) =>
+    wrap(l.text, l.size, l.bold, MAX_CONTENT).map((text) => ({ ...l, text }));
+  return { above: above.flatMap(fit), below: below.flatMap(fit) };
+}
+
+/** A one-page PDF of the coupon: all centred, the page just big enough to hold it. */
+export function couponPdf(receipt: ChargeReceipt, counter: string): Blob {
+  const { above, below } = couponText(receipt, counter);
+
+  // The table: a row is its cells; the Total label spans Item and Qty.
+  const head = ["Item", "Qty", "Amount (GH₵)"];
+  const body = receipt.items.map((i) => [i.name, String(i.qty), amount(i.pricePesewas * i.qty)]);
+  const total = amount(receipt.totalPesewas);
+  const colWidth = (col: number, max = Infinity) =>
+    Math.min(
+      max,
+      Math.max(
+        textWidth(head[col]!, TABLE_SIZE, true),
+        ...body.map((r) => textWidth(r[col]!, TABLE_SIZE)),
+        col === 2 ? textWidth(total, TABLE_SIZE, true) : 0,
+      ) +
+        PAD_X * 2,
+    );
+  const qtyWidth = colWidth(1);
+  const amountWidth = colWidth(2);
+  const itemWidth = colWidth(0, MAX_CONTENT - qtyWidth - amountWidth);
+  const table = [
+    { cells: head, widths: [itemWidth, qtyWidth, amountWidth], bold: true },
+    ...body.map((cells) => ({ cells, widths: [itemWidth, qtyWidth, amountWidth], bold: false })),
+    { cells: ["Total", total], widths: [itemWidth + qtyWidth, amountWidth], bold: true },
+  ].map((row) => {
+    const cells = row.cells.map((text, i) =>
+      wrap(text, TABLE_SIZE, row.bold, row.widths[i]! - PAD_X * 2 + 0.01),
+    );
+    const lines = Math.max(...cells.map((c) => c.length));
+    return { ...row, cells, height: lines * TABLE_SIZE * LEADING + PAD_Y * 2 };
   });
+  const tableWidth = itemWidth + qtyWidth + amountWidth;
+
+  const sum = (ns: number[]) => ns.reduce((a, b) => a + b, 0);
+  const linesHeight = (ls: Line[]) => sum(ls.map((l) => l.size * LEADING));
+  const width =
+    Math.max(tableWidth, ...[...above, ...below].map((l) => textWidth(l.text, l.size, l.bold))) +
+    MARGIN * 2;
+  const height =
+    MARGIN * 2 +
+    linesHeight(above) +
+    GAP +
+    sum(table.map((r) => r.height)) +
+    (below.length ? GAP + linesHeight(below) : 0);
+
+  const ops: string[] = ["0.5 w"];
+  let y = height - MARGIN;
+  /** One line of text centred on `cx`, its line box starting at `top`. */
+  const centred = (l: Line, cx: number, top: number) => {
+    const x = cx - textWidth(l.text, l.size, l.bold) / 2;
+    const baseline = top - l.size * (LEADING / 2 + 0.36);
+    ops.push(
+      `BT /${l.bold ? "F2" : "F1"} ${l.size} Tf ${x.toFixed(2)} ${baseline.toFixed(2)} Td (${pdfText(l.text)}) Tj ET`,
+    );
+  };
+  const writeLines = (ls: Line[]) => {
+    for (const l of ls) {
+      centred(l, width / 2, y);
+      y -= l.size * LEADING;
+    }
+  };
+
+  writeLines(above);
+  y -= GAP;
+  for (const row of table) {
+    let x = (width - tableWidth) / 2;
+    row.cells.forEach((lines, i) => {
+      const w = row.widths[i]!;
+      ops.push(
+        `${x.toFixed(2)} ${(y - row.height).toFixed(2)} ${w.toFixed(2)} ${row.height.toFixed(2)} re S`,
+      );
+      // Short cells sit in the middle of a row made taller by a wrapped name.
+      let top = y - (row.height - lines.length * TABLE_SIZE * LEADING) / 2;
+      for (const text of lines) {
+        centred({ text, size: TABLE_SIZE, bold: row.bold }, x + w / 2, top);
+        top -= TABLE_SIZE * LEADING;
+      }
+      x += w;
+    });
+    y -= row.height;
+  }
+  y -= GAP;
+  writeLines(below);
   const stream = ops.join("\n");
 
   const font = (name: string) =>
