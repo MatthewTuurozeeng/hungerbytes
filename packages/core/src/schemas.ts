@@ -67,13 +67,17 @@ export const StudentHistoryQuery = z.object({ before: z.iso.datetime().optional(
 export const FindByPinQuery = z.object({ typedAt: z.iso.datetime().optional() });
 
 /**
- * POST /counter/orders/:id/charge. When the balance is too low (fix 13), the
- * cashier can remove items, or have the student pay the difference by cash or MoMo.
+ * POST /counter/orders/:id/charge. The Meal Plan pays, unless the student pays
+ * the whole order by cash or MoMo (`payAll`). When the balance is too low (fix
+ * 13), the cashier can remove items, or take the difference by cash or MoMo.
  */
-export const ChargeBody = z.object({
-  removeItemIds: z.array(itemId).max(20).default([]),
-  payDifference: z.enum(["cash", "momo"]).optional(),
-});
+export const ChargeBody = z
+  .object({
+    removeItemIds: z.array(itemId).max(20).default([]),
+    payDifference: z.enum(["cash", "momo"]).optional(),
+    payAll: z.enum(["cash", "momo"]).optional(),
+  })
+  .refine((b) => !(b.payAll && b.payDifference), "Pay all of it or the difference, not both");
 
 export const WalkupBody = z.object({
   items: z

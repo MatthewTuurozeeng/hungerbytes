@@ -1,4 +1,4 @@
-import { formatGhs, type ChargeReceipt } from "@hungerbytes/core";
+import { formatGhs, paymentLines, type ChargeReceipt } from "@hungerbytes/core";
 import { useEffect, useRef } from "react";
 import { clock } from "../../lib/time";
 
@@ -40,12 +40,13 @@ function useFittedPage() {
  * The Hallmark coupon. Shown as a preview on C3 and printed on the 80 mm
  * receipt printer: when printing, only `.print-coupon` is shown (theme.css).
  * Everything is centred, with the items in a table.
- * A walk-up coupon (F12) says so, with how it was paid: "Walk-up · Cash".
+ * A walk-up coupon (F12) says so, with how it was paid: "Walk-up · Cash". Under
+ * the table every coupon says how it was paid, and how much a top-up was.
  * It carries the order ID, and the student's ID for a Meal Plan order.
  */
 export function Coupon({ receipt, counter }: { receipt: ChargeReceipt; counter: string }) {
   const ref = useFittedPage();
-  const walkup = receipt.paymentMethod !== "meal_plan";
+  const [payment, ...parts] = paymentLines(receipt);
   const cell = "border border-line-strong px-1.5 py-1";
   return (
     <div
@@ -61,7 +62,7 @@ export function Coupon({ receipt, counter }: { receipt: ChargeReceipt; counter: 
         {receipt.studentId && (
           <p className="text-caption font-semibold">Student ID {receipt.studentId}</p>
         )}
-        {walkup && (
+        {receipt.walkup && (
           <p className="mt-1 text-body font-bold">
             Walk-up · {receipt.paymentMethod === "cash" ? "Cash" : "Mobile money"}
           </p>
@@ -98,11 +99,12 @@ export function Coupon({ receipt, counter }: { receipt: ChargeReceipt; counter: 
             </tr>
           </tfoot>
         </table>
-        {receipt.differenceMethod && (
-          <p className="mt-2 text-caption font-semibold">
-            + {receipt.differenceMethod === "cash" ? "Cash" : "MoMo"} paid
+        <p className="mt-2 text-caption font-bold">{payment}</p>
+        {parts.map((line) => (
+          <p key={line} className="text-caption">
+            {line}
           </p>
-        )}
+        ))}
       </div>
     </div>
   );

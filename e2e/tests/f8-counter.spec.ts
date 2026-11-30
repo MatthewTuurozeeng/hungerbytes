@@ -144,6 +144,84 @@ test.describe("F8 · counter: find, check, charge, print", () => {
   });
 });
 
+test.describe("F8 · payment method", () => {
+  test.beforeEach(resetToday);
+
+  test("enough on the Meal Plan: paid in full with it, and the coupon says so", async ({
+    browser,
+  }) => {
+    const ama = await orderAs("ama", ["jollof"]);
+    const ben = await counter(browser);
+    await ben.keyboard.type(ama.pin);
+    await ben.keyboard.press("Enter");
+    const payment = ben.getByRole("region", { name: "Payment" });
+    await expect(payment.getByRole("radio", { name: /Meal Plan/ })).toBeChecked();
+    await ben.waitForTimeout(1000);
+    await ben.keyboard.press("Enter");
+    await expect(ben.getByLabel("Coupon preview")).toContainText(
+      "Payment: Meal Plan (full amount)",
+    );
+  });
+
+  test("short: top up by cash; the coupon says how much of each", async ({ browser }) => {
+    const esi = await orderAs("esi", ["banku", "fufu", "egg"]); // GH₵ 75.00
+    sql("UPDATE meal_plan_accounts SET balance_pesewas = 7000 WHERE user_id = 'u_esi'");
+    const ben = await counter(browser);
+    await ben.getByRole("button", { name: "PDF", exact: true }).click();
+    await ben.keyboard.type(esi.pin);
+    await ben.keyboard.press("Enter");
+    await ben.getByRole("radio", { name: "Pay GH₵ 5.00 by cash" }).click();
+    const download = ben.waitForEvent("download");
+    await ben.waitForTimeout(1000);
+    await ben.getByRole("button", { name: "Charge GH₵ 70.00 + GH₵ 5.00 by cash ↵" }).click();
+    await expect(ben.getByText("+ GH₵ 5.00 top-up paid by cash")).toBeVisible();
+    const coupon = ben.getByLabel("Coupon preview");
+    for (const line of [
+      "Payment: Meal Plan + Cash top-up",
+      "Meal Plan: GH₵ 70.00",
+      "Cash top-up: GH₵ 5.00",
+    ]) {
+      await expect(coupon.getByText(line, { exact: true })).toBeVisible();
+    }
+    let pdf = "";
+    for await (const chunk of await (await download).createReadStream()) pdf += String(chunk);
+    expect(pdf).toContain("(Payment: Meal Plan + Cash top-up) Tj");
+    expect(pdf).toContain("(Meal Plan: GHS 70.00) Tj");
+    expect(pdf).toContain("(Cash top-up: GHS 5.00) Tj");
+  });
+
+  test("M: the whole order by mobile money leaves the Meal Plan alone, short or not", async ({
+    browser,
+  }) => {
+    const esi = await orderAs("esi", ["banku", "fufu", "egg"]); // GH₵ 75.00
+    sql("UPDATE meal_plan_accounts SET balance_pesewas = 7000 WHERE user_id = 'u_esi'");
+    const ben = await counter(browser);
+    await ben.keyboard.type(esi.pin);
+    await ben.keyboard.press("Enter");
+    await expect(ben.getByText("Balance too low")).toBeVisible();
+    await ben.keyboard.press("c");
+    await expect(ben.getByRole("button", { name: /^Take GH₵ 75\.00 by cash/ })).toBeVisible();
+    await ben.keyboard.press("p");
+    await expect(ben.getByText("Balance too low")).toBeVisible();
+    await ben.keyboard.press("m");
+    await expect(ben.getByText("Balance too low")).toBeHidden();
+    await ben.waitForTimeout(1000);
+    await ben.keyboard.press("Enter");
+    await expect(ben.getByRole("status")).toHaveText("Paid GH₵ 75.00 by mobile money");
+    await expect(ben.getByText(/Meal Plan balance unchanged: GH₵ 70\.00/)).toBeVisible();
+    const coupon = ben.getByLabel("Coupon preview");
+    await expect(coupon).toContainText("Payment: MoMo (full amount)");
+    await expect(coupon).not.toContainText("Walk-up");
+    await expect(coupon).toContainText("Student ID");
+    expect(sql(`SELECT payment_method AS p FROM orders WHERE id = '${esi.id}'`)).toEqual([
+      { p: "momo" },
+    ]);
+    expect(
+      sql("SELECT balance_pesewas AS b FROM meal_plan_accounts WHERE user_id = 'u_esi'"),
+    ).toEqual([{ b: 7000 }]);
+  });
+});
+
 test.describe("F8 · coupon as a PDF (demo), and the full amount at the counter", () => {
   test.beforeEach(resetToday);
 

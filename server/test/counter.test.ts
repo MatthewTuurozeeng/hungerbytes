@@ -228,6 +228,97 @@ describe("C5: balance too low (fix 13)", () => {
   });
 });
 
+describe("C2: the whole order by cash or MoMo", () => {
+  const student = async (id: string, balance: number | null) => {
+    await env.DB.prepare(
+      "INSERT INTO users (id, username, display_name, role, password_hash, salt) VALUES (?, ?, ?, 'student', 'x', 'x')",
+    )
+      .bind(`u_${id}`, id, id)
+      .run();
+    await env.DB.prepare(
+      "INSERT INTO meal_plan_accounts (user_id, balance_pesewas, balance_date) VALUES (?, 2000, ?)",
+    )
+      .bind(`u_${id}`, today())
+      .run();
+    const r = await getHallmark(env).confirmOrder(`u_${id}`, [{ itemId: "jollof", qty: 1 }]);
+    if (!r.ok) throw new Error(r.error);
+    if (balance === null)
+      await env.DB.prepare("DELETE FROM meal_plan_accounts WHERE user_id = ?")
+        .bind(`u_${id}`)
+        .run();
+    else
+      await env.DB.prepare("UPDATE meal_plan_accounts SET balance_pesewas = ? WHERE user_id = ?")
+        .bind(balance, `u_${id}`)
+        .run();
+    return r.order.id;
+  };
+  const chargesOf = async (orderId: string) =>
+    (await env.DB.prepare("SELECT count(*) AS n FROM meal_plan_charges WHERE order_id = ?")
+      .bind(orderId)
+      .first<{ n: number }>())!.n;
+  const saved = (orderId: string) =>
+    env.DB.prepare(
+      "SELECT payment_method AS p, difference_pesewas AS d, difference_method AS m FROM orders WHERE id = ?",
+    )
+      .bind(orderId)
+      .first();
+
+  it("leaves the Meal Plan alone, even with enough on it, and is taken once", async () => {
+    const id = await student("abena", 2000);
+    const [a, b] = await Promise.all([
+      ben("POST", `/counter/orders/${id}/charge`, { payAll: "momo" }),
+      ben("POST", `/counter/orders/${id}/charge`, { payAll: "momo" }),
+    ]);
+    expect([a.status, b.status].sort()).toEqual([200, 409]);
+    const { receipt } = (await (a.status === 200 ? a : b).json()) as { receipt: ChargeReceipt };
+    expect(receipt).toMatchObject({
+      walkup: false,
+      paymentMethod: "momo",
+      totalPesewas: 1500,
+      mealPlanPesewas: 0,
+      differencePesewas: 0,
+      differenceMethod: null,
+      newBalancePesewas: 2000,
+    });
+    expect(await balanceOf("u_abena")).toBe(2000);
+    expect(await chargesOf(id)).toBe(0);
+    expect(await saved(id)).toEqual({ p: "momo", d: 0, m: null });
+    expect((await ben("POST", `/counter/orders/${id}/charge`, {})).status).toBe(409);
+  });
+
+  it("a difference with nothing left on the Meal Plan is the whole order", async () => {
+    const id = await student("yaa", 0);
+    expect((await ben("POST", `/counter/orders/${id}/charge`, {})).status).toBe(409);
+    const res = await ben("POST", `/counter/orders/${id}/charge`, { payDifference: "cash" });
+    expect(res.status).toBe(200);
+    expect(await saved(id)).toEqual({ p: "cash", d: 0, m: null });
+    expect(await chargesOf(id)).toBe(0);
+  });
+
+  it("works for a student with no Meal Plan", async () => {
+    const id = await student("kwesi", null);
+    expect((await ben("POST", `/counter/orders/${id}/charge`, {})).status).toBe(409);
+    expect((await ben("POST", `/counter/orders/${id}/charge`, { payAll: "cash" })).status).toBe(
+      200,
+    );
+  });
+
+  it("counts as cash and MoMo in the day's totals, not Meal Plan", async () => {
+    const res = await ben("GET", "/counter/history");
+    const { orders } = (await res.json()) as {
+      orders: {
+        paymentMethod: string;
+        mealPlanPesewas: number;
+        student: { name: string } | null;
+      }[];
+    };
+    expect(orders.find((o) => o.student?.name === "abena")).toMatchObject({
+      paymentMethod: "momo",
+      mealPlanPesewas: 0,
+    });
+  });
+});
+
 describe("C5: expired and cancelled PINs", () => {
   it("expired shows when; cancelled reads as not found", async () => {
     const add = (id: string, ticket: number, pin: string, status: string, extra = "") =>

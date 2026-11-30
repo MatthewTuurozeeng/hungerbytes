@@ -184,7 +184,9 @@ export interface ChargeReceipt {
   /** The student's ID, for the coupon; null for a walk-up. */
   studentId: string | null;
   items: (OrderItem & { name: string })[];
-  /** meal_plan for a student's order; cash or momo for a walk-up (C4). */
+  /** A visitor's order (C4), not a student's. */
+  walkup: boolean;
+  /** cash or momo: the whole order was paid that way. Always so for a walk-up. */
   paymentMethod: PaymentMethod;
   totalPesewas: Pesewas;
   /** Taken from the Meal Plan. Less than the total if the difference was paid. */

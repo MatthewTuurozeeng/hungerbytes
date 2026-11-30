@@ -155,6 +155,7 @@ export const orders = sqliteTable(
     paidAt: text("paid_at"),
     cancelledAt: text("cancelled_at"),
     expiredAt: text("expired_at"),
+    /** A student's order says meal_plan until it is paid; the counter may take it all in cash or MoMo. */
     paymentMethod: text("payment_method", { enum: PAYMENT_METHODS }),
     /**
      * When the Meal Plan balance was too low at the counter (fix 13), the rest

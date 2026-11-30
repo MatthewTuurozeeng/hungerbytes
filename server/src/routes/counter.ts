@@ -178,7 +178,7 @@ export const counter = new Hono<AppEnv>()
     return c.json({ order: await counterOrder(db, order!) });
   })
 
-  /** C2 → C3: charge the Meal Plan once and mark the order PAID. */
+  /** C2 → C3: charge the Meal Plan (or take cash or MoMo) once and mark the order PAID. */
   .post("/orders/:id/charge", async (c) => {
     const parsed = ChargeBody.safeParse(await c.req.json().catch(() => ({})));
     if (!parsed.success) return c.json({ error: "invalid_request" }, 400);

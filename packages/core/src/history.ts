@@ -36,7 +36,7 @@ export interface HistoryTotals {
   orders: number;
   totalPesewas: Pesewas;
   mealPlanPesewas: Pesewas;
-  /** Walk-ups paid in cash, and Meal Plan differences paid in cash. */
+  /** Whole orders paid in cash (walk-ups and students'), and Meal Plan differences in cash. */
   cashPesewas: Pesewas;
   momoPesewas: Pesewas;
 }
@@ -68,6 +68,28 @@ export function paymentLabel(
     return `${main} + ${METHOD[o.differenceMethod]} ${formatGhs(o.differencePesewas)}`;
   }
   return main;
+}
+
+/**
+ * How an order was paid, line by line, for the coupon: one line when it was all
+ * paid one way, and how much of each when the Meal Plan was topped up.
+ */
+export function paymentLines(
+  o: Pick<
+    HistoryOrder,
+    "paymentMethod" | "mealPlanPesewas" | "differencePesewas" | "differenceMethod"
+  >,
+): string[] {
+  if (!o.paymentMethod) return [];
+  if (o.paymentMethod === "meal_plan" && o.differenceMethod && o.differencePesewas > 0) {
+    const topUp = METHOD[o.differenceMethod];
+    return [
+      `Payment: Meal Plan + ${topUp} top-up`,
+      `Meal Plan: ${formatGhs(o.mealPlanPesewas)}`,
+      `${topUp} top-up: ${formatGhs(o.differencePesewas)}`,
+    ];
+  }
+  return [`Payment: ${METHOD[o.paymentMethod]} (full amount)`];
 }
 
 /** Whether an order was paid at all, in part or whole, this way. For the counter's filter. */

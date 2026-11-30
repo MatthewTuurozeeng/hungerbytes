@@ -1,4 +1,4 @@
-import type { ChargeReceipt } from "@hungerbytes/core";
+import { paymentLines, type ChargeReceipt } from "@hungerbytes/core";
 import { clock } from "../../lib/time";
 import { amount } from "./Coupon";
 
@@ -113,15 +113,11 @@ function couponText(receipt: ChargeReceipt, counter: string) {
   if (receipt.studentId) {
     above.push({ text: `Student ID ${receipt.studentId}`, bold: true, size: 9 });
   }
-  if (receipt.paymentMethod !== "meal_plan") {
+  if (receipt.walkup) {
     const how = receipt.paymentMethod === "cash" ? "Cash" : "Mobile money";
     above.push({ text: `Walk-up · ${how}`, bold: true, size: 10 });
   }
-  const below: Line[] = [];
-  if (receipt.differenceMethod) {
-    const how = receipt.differenceMethod === "cash" ? "Cash" : "MoMo";
-    below.push({ text: `+ ${how} paid`, bold: true, size: 9 });
-  }
+  const below = paymentLines(receipt).map((text, i) => ({ text, bold: i === 0, size: 9 }));
   const fit = (l: Line) =>
     wrap(l.text, l.size, l.bold, MAX_CONTENT).map((text) => ({ ...l, text }));
   return { above: above.flatMap(fit), below: below.flatMap(fit) };

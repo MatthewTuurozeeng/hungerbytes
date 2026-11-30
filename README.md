@@ -36,7 +36,7 @@ Students wait 10 to 20 minutes after paying at Hallmark, find wrong orders at co
 | Who | Screens | What they can do |
 |---|---|---|
 | Meal Plan student | S1–S9, S5b | Log in, see balance and today's menu, order only what they can afford and what is in stock, get a 5-digit PIN, edit or cancel, wait in a virtual queue, get a "come now" alert, look back at past orders |
-| Counter staff | C1–C6 | Type the PIN, check name and items, edit the order, charge the Meal Plan, print the coupon, reprint, handle errors, take walk-up orders, see the day's paid orders |
+| Counter staff | C1–C6 | Type the PIN, check name and items, edit the order, charge the Meal Plan (topped up by cash or MoMo if short) or take it all by cash or MoMo, print the coupon, reprint, handle errors, take walk-up orders, see the day's paid orders |
 | Kitchen lead | K1 | See portions left, add a pan (+20 or a typed number), mark sold out, undo, add a dish with its photo |
 | Admin | A1 | Change queue and expiry settings, manage the menu and people's accounts, export the timing log |
 
@@ -250,7 +250,7 @@ All routes are under `/api`. Requests and responses are validated with the Zod s
 | `GET /orders/history?before=` · `GET /orders/history/:id` | student | The student's own orders, newest first, 20 a page (`nextBefore` asks for the next); one order. Items, total, status and how it was paid |
 | `GET /counter/history?date=YYYY-MM-DD` | counter | A day's paid orders (today by default), last paid first: student or walk-up, items, total, payment method, any difference by cash or MoMo, who charged it; and the day's totals by Meal Plan, cash and MoMo |
 | `PUT /counter/orders/:id/items` | counter | C2 · Edit order: the student at the desk adds or changes items or quantities; same body as `POST /orders`. Stock is taken and returned, the student's phone is updated, the balance is not checked (C2 takes any difference by cash/MoMo) |
-| `POST /counter/orders/:id/charge` | counter | Charge once (idempotent on order ID) + timing log; can remove items or take the difference by cash/MoMo when the balance is too low |
+| `POST /counter/orders/:id/charge` | counter | Charge once (idempotent on order ID) + timing log; can remove items or take the difference by cash/MoMo (`payDifference`) when the balance is too low; `payAll` takes the whole order by cash/MoMo and leaves the Meal Plan alone |
 | `POST /counter/orders/:id/printed` · `POST /counter/orders/:id/reprint` | counter | Log the coupon print / a reprint |
 | `POST /counter/walkup` | counter | Walk-up order + payment method |
 | `GET /kitchen/stock` · `POST /kitchen/stock/:itemId` | kitchen | Read stock; add portions, take portions off (−1), set count, sold out, undo |
@@ -368,9 +368,9 @@ Code comments, tests and commits name features by these numbers. "fix 7" and the
 
 The daily Meal Plan balance is tested in `daily-balance`. In the Figma file S8 is the "come now" alert, which is the phone's own notification; in the code S8 is the order history.
 
-**Counter keys:** Enter = main action, Esc = back, **F2** walk-up, **F3** find by name, **F4** edit the order, **F5** reprint the coupon, **F6** history, **F9** charge a walk-up.
+**Counter keys:** Enter = main action, Esc = back, **F2** walk-up, **F3** find by name, **F4** edit the order, **F5** reprint the coupon, **F6** history, **F9** charge a walk-up. On the order check (C2), **P** / **C** / **M** pay the whole order by Meal Plan, cash or mobile money.
 
-**Coupons:** centred, with the items, quantities and amounts in a table, on a page sized to the content (up to 80 mm wide). The **Printer | PDF** switch on C1 is remembered on that computer; PDF is for demos and downloads `coupon-<ticket>.pdf` instead of printing.
+**Coupons:** centred, with the items, quantities and amounts in a table, on a page sized to the content (up to 80 mm wide). Under the table: how it was paid, in full or with how much of a cash or MoMo top-up. The **Printer | PDF** switch on C1 is remembered on that computer; PDF is for demos and downloads `coupon-<ticket>.pdf` instead of printing.
 
 **iPhone alerts** only work once the app is added to the Home Screen; the app shows how. Anyone without push gets a full-screen banner with sound and vibration while the app is open.
 

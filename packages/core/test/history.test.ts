@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { historyTotals, paidWith, paymentLabel, type HistoryOrder } from "../src";
+import { historyTotals, paidWith, paymentLabel, paymentLines, type HistoryOrder } from "../src";
 
 const order = (o: Partial<HistoryOrder>): HistoryOrder => ({
   id: "o",
@@ -56,5 +56,24 @@ describe("historyTotals and paidWith", () => {
     expect(day.filter((o) => paidWith(o, "cash")).length).toBe(2);
     expect(day.filter((o) => paidWith(o, "meal_plan")).length).toBe(2);
     expect(day.filter((o) => paidWith(o, "momo")).length).toBe(1);
+  });
+});
+
+describe("paymentLines", () => {
+  it("one line when paid one way; how much of each for a top-up", () => {
+    expect(paymentLines(order({}))).toEqual(["Payment: Meal Plan (full amount)"]);
+    expect(paymentLines(order({ paymentMethod: "cash", mealPlanPesewas: 0 }))).toEqual([
+      "Payment: Cash (full amount)",
+    ]);
+    expect(
+      paymentLines(
+        order({ mealPlanPesewas: 1500, differencePesewas: 800, differenceMethod: "momo" }),
+      ),
+    ).toEqual([
+      "Payment: Meal Plan + MoMo top-up",
+      "Meal Plan: GH₵ 15.00",
+      "MoMo top-up: GH₵ 8.00",
+    ]);
+    expect(paymentLines(order({ paymentMethod: null }))).toEqual([]);
   });
 });

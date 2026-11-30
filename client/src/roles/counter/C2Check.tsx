@@ -12,6 +12,13 @@ import { clock } from "../../lib/time";
 import { Button, Chip } from "../../ui";
 import { maskedId, type FindError } from "./C1Find";
 
+type Method = "meal_plan" | "cash" | "momo";
+const METHODS: { method: Method; label: string; key: string }[] = [
+  { method: "meal_plan", label: "Meal Plan", key: "p" },
+  { method: "cash", label: "Cash", key: "c" },
+  { method: "momo", label: "Mobile money", key: "m" },
+];
+
 /** Enter is ignored for this long after C2 opens, so the Enter that found it can't charge (fix 10). */
 export const ENTER_GRACE_MS = 1000;
 
@@ -46,7 +53,8 @@ export function goneError(e: unknown, pin: string): FindError | null {
 /**
  * C2 · Order check: student, balance (read just now), items and total. Enter
  * charges; Esc goes back; F4 edits the order (the student wants to add or
- * change something). If the balance is too low (fix 13), every item has
+ * change something). The Meal Plan pays unless the student pays it all by cash
+ * (C) or mobile money (M); P goes back to the Meal Plan. If the balance is too low (fix 13), every item has
  * Remove, and the difference can be paid by cash or MoMo.
  */
 export function C2Check({
@@ -73,13 +81,16 @@ export function C2Check({
   const [busy, setBusy] = useState(false);
   const [balance, setBalance] = useState(order.balancePesewas);
   const [removed, setRemoved] = useState<string[]>([]);
+  const [payBy, setPayBy] = useState<Method>("meal_plan");
+  /** How the difference is paid when the Meal Plan pays but is short. */
   const [method, setMethod] = useState<"cash" | "momo" | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const kept = order.items.filter((i) => !removed.includes(i.itemId));
   const total = orderTotal(kept);
   const short = Math.max(0, total - balance);
-  const canCharge = kept.length > 0 && (short === 0 || method !== null);
+  const topUp = payBy === "meal_plan" && short > 0;
+  const canCharge = kept.length > 0 && (!topUp || method !== null);
 
   async function charge() {
     if (busyRef.current || !canCharge) return;
@@ -91,7 +102,8 @@ export function C2Check({
         method: "POST",
         body: JSON.stringify({
           removeItemIds: removed,
-          ...(short > 0 && method ? { payDifference: method } : {}),
+          ...(payBy !== "meal_plan" ? { payAll: payBy } : {}),
+          ...(topUp && method ? { payDifference: method } : {}),
         }),
       });
       onPaid(r.receipt);
@@ -120,6 +132,9 @@ export function C2Check({
       e.preventDefault();
       if (openedAt.current === null || Date.now() - openedAt.current < ENTER_GRACE_MS) return;
       void charge();
+    } else if (!busyRef.current && !e.ctrlKey && !e.metaKey && !e.altKey) {
+      const picked = METHODS.find((m) => m.key === e.key.toLowerCase());
+      if (picked) setPayBy(picked.method);
     }
   });
 
@@ -185,7 +200,32 @@ export function C2Check({
         </div>
       </section>
 
-      {short > 0 && (
+      <section className="card flex flex-wrap items-center gap-3" aria-label="Payment">
+        <p id="pay-by" className="text-caption text-muted">
+          Pay with
+        </p>
+        <div role="radiogroup" aria-labelledby="pay-by" className="flex flex-wrap gap-2">
+          {METHODS.map((m) => (
+            <button
+              key={m.method}
+              role="radio"
+              aria-checked={payBy === m.method}
+              disabled={busy}
+              onClick={() => setPayBy(m.method)}
+              className={`min-h-11 rounded-button border-[1.5px] px-4 font-bold focus-visible:outline-2 focus-visible:outline-info ${
+                payBy === m.method
+                  ? "border-ink bg-ink text-on-dark"
+                  : "border-line-strong bg-surface"
+              }`}
+            >
+              {payBy === m.method ? "✓ " : ""}
+              {m.label} ({m.key.toUpperCase()})
+            </button>
+          ))}
+        </div>
+      </section>
+
+      {topUp && (
         <section
           role="alert"
           className="flex flex-col gap-3 rounded-card border-[1.5px] border-warn bg-warn-tint p-4"
@@ -193,8 +233,8 @@ export function C2Check({
           <div>
             <p className="text-body font-semibold text-warn">Balance too low</p>
             <p className="text-caption">
-              The student is {formatGhs(short)} short. Remove items, or take the difference by cash
-              or mobile money.
+              The student is {formatGhs(short)} short. Remove items, top up the difference by cash
+              or mobile money, or pay the whole order that way above.
             </p>
           </div>
           <div className="flex gap-3" role="radiogroup" aria-label="Pay the difference by">
@@ -233,9 +273,11 @@ export function C2Check({
         <Button className="flex-1" onClick={charge} disabled={!canCharge || busy} aria-busy={busy}>
           {busy
             ? "Charging…"
-            : short > 0
-              ? `Charge ${formatGhs(total - short)} + ${formatGhs(short)} by ${method === "momo" ? "MoMo" : method === "cash" ? "cash" : "…"} ↵`
-              : `Charge ${formatGhs(total)} and print coupon ↵`}
+            : payBy !== "meal_plan"
+              ? `Take ${formatGhs(total)} by ${payBy === "cash" ? "cash" : "mobile money"} and print coupon ↵`
+              : topUp
+                ? `Charge ${formatGhs(total - short)} + ${formatGhs(short)} by ${method === "momo" ? "MoMo" : method === "cash" ? "cash" : "…"} ↵`
+                : `Charge ${formatGhs(total)} and print coupon ↵`}
         </Button>
       </div>
     </main>

@@ -900,9 +900,10 @@ export class Hallmark extends DurableObject<Env> {
   }
 
   /**
-   * Charge an order at the counter (C2 → C3) and mark it PAID. The balance is
-   * read again here. If it is too low (fix 13), the cashier can remove items,
-   * or take the difference by cash or MoMo. A second charge for the same order
+   * Charge an order at the counter (C2 → C3) and mark it PAID. The student can
+   * pay it all by cash or MoMo, which leaves their Meal Plan alone. Otherwise
+   * the balance is read again here. If it is too low (fix 13), the cashier can
+   * remove items, or take the difference by cash or MoMo. A second charge for the same order
    * is refused, and the unique order_id on meal_plan_charges would stop it anyway.
    */
   async charge(orderId: string, counterUserId: string, body: ChargeBody): Promise<ChargeResult> {
@@ -928,12 +929,19 @@ export class Hallmark extends DurableObject<Env> {
     if (items.length === 0) return { ok: false, error: "empty_order" };
 
     const balance = await this.mealPlan.balance(userId);
-    if (balance === null) return { ok: false, error: "no_meal_plan" };
+    if (balance === null && !body.payAll) return { ok: false, error: "no_meal_plan" };
     const total = orderTotal(items);
-    const mealPlanAmount = Math.min(total, balance);
-    const difference = total - mealPlanAmount;
+    // With nothing left on the Meal Plan, the "difference" is the whole order.
+    const payAll = body.payAll ?? (balance === 0 ? body.payDifference : undefined);
+    const mealPlanAmount = payAll ? 0 : Math.min(total, balance ?? 0);
+    const difference = payAll ? 0 : total - mealPlanAmount;
     if (difference > 0 && !body.payDifference) {
-      return { ok: false, error: "balance_too_low", balancePesewas: balance, totalPesewas: total };
+      return {
+        ok: false,
+        error: "balance_too_low",
+        balancePesewas: balance ?? 0,
+        totalPesewas: total,
+      };
     }
 
     // A removed line gives back all its portions.
@@ -943,17 +951,18 @@ export class Hallmark extends DurableObject<Env> {
     const now = new Date().toISOString();
 
     await this.db.batch([
-      ...this.mealPlan.chargeStatements(userId, orderId, mealPlanAmount, now),
       this.db
         .update(schema.orders)
         .set({
           status: "PAID",
           paidAt: now,
           totalPesewas: total,
+          paymentMethod: payAll ?? "meal_plan",
           differencePesewas: difference,
           differenceMethod: difference > 0 ? body.payDifference : null,
         })
         .where(eq(schema.orders.id, orderId)),
+      ...(payAll ? [] : this.mealPlan.chargeStatements(userId, orderId, mealPlanAmount, now)),
       ...removed.map((id) =>
         this.db
           .delete(schema.orderItems)
@@ -995,12 +1004,13 @@ export class Hallmark extends DurableObject<Env> {
           ...i,
           name: this.nameOf(i.itemId),
         })),
-        paymentMethod: "meal_plan",
+        walkup: false,
+        paymentMethod: payAll ?? "meal_plan",
         totalPesewas: total,
         mealPlanPesewas: mealPlanAmount,
         differencePesewas: difference,
         differenceMethod: difference > 0 ? (body.payDifference ?? null) : null,
-        newBalancePesewas: balance - mealPlanAmount,
+        newBalancePesewas: (balance ?? 0) - mealPlanAmount,
         paidAt: now,
       },
     };
@@ -1081,6 +1091,7 @@ export class Hallmark extends DurableObject<Env> {
         orderId: id,
         ticket,
         items: items.map((i) => ({ ...i, name: this.menu.get(i.itemId)!.name })),
+        walkup: true,
         paymentMethod: body.paymentMethod,
         studentId: null,
         totalPesewas: total,

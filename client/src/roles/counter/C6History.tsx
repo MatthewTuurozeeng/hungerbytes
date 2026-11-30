@@ -33,6 +33,7 @@ function receiptOf(o: CounterHistoryOrder): ChargeReceipt {
     ticket: o.ticket,
     studentId: o.student?.studentId ?? null,
     items: o.items,
+    walkup: o.student === null,
     paymentMethod: o.paymentMethod!,
     totalPesewas: o.totalPesewas,
     mealPlanPesewas: o.mealPlanPesewas,

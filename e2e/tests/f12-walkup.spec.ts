@@ -78,6 +78,7 @@ test.describe("F12 · walk-up orders", () => {
     await expect(ben.getByRole("status")).toHaveText("Paid GH₵ 38.00 by cash");
     const coupon = ben.getByLabel("Coupon preview");
     await expect(coupon).toContainText("Walk-up · Cash");
+    await expect(coupon).toContainText("Payment: Cash (full amount)");
     await expect(coupon.getByRole("row", { name: "Jollof rice 2 30.00" })).toBeVisible();
     await expect(coupon.getByRole("row", { name: "Coca-Cola 1 8.00" })).toBeVisible();
     await expect(coupon.getByRole("row", { name: "Total 38.00" })).toBeVisible();

@@ -77,6 +77,9 @@ describe("counter schemas", () => {
       payDifference: "momo",
     });
     expect(ChargeBody.safeParse({ payDifference: "meal_plan" }).success).toBe(false);
+    expect(ChargeBody.safeParse({ payAll: "cash" }).success).toBe(true);
+    expect(ChargeBody.safeParse({ payAll: "meal_plan" }).success).toBe(false);
+    expect(ChargeBody.safeParse({ payAll: "cash", payDifference: "momo" }).success).toBe(false);
   });
 
   it("typedAt must be an ISO time", () => {
