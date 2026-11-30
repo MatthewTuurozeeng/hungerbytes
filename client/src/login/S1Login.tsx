@@ -97,7 +97,7 @@ export function S1Login() {
           {busy ? "Logging in…" : "Log in"}
         </Button>
         <p className="text-center text-caption text-muted">
-          Your Meal Plan is linked automatically
+          Your Meal Plan is linked already.
         </p>
         <button
           type="button"
@@ -110,8 +110,8 @@ export function S1Login() {
         </button>
         <section id="s1-help" aria-label="Log-in help" hidden={!help} className="card text-body">
           <p>
-            Ask the Hallmark admin in person with your ID card, or email them your name and student
-            ID from your Ashesi email. Never send your password.
+            Ask the Hallmark Staff in person with your ID card, or email them your name and student
+            ID from your Ashesi email. Do not send your password.
           </p>
           <a
             href={passwordRequestLink}
@@ -138,7 +138,7 @@ function messageFor(err: unknown): string {
         : "That ID or password is not right. Check it and try again.";
     }
     if (err.code === "account_off") {
-      return "This account is turned off. The Hallmark admin can turn it back on.";
+      return "This account is turned off. The Staff at Hallmark can turn it back on.";
     }
     if (err.code === "too_many_attempts") {
       const min = Math.max(1, Math.ceil(Number(err.body.retryAfterSec) / 60));
