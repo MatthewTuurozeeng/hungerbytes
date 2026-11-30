@@ -60,7 +60,8 @@ import {
   type ConfirmError,
   type CounterError,
   type CurrentOrder,
-  type KitchenDishBody,
+  type AdminDishBody,
+  dishKey,
   type KitchenError,
   type KitchenItem,
   type KitchenUndo,
@@ -184,6 +185,12 @@ export type WalkupResult =
   | { ok: false; error: WalkupError; itemId: string; left?: number };
 
 export type CancelResult = { ok: true } | { ok: false; error: NoOrderError };
+
+/** Another dish, on or off, already has this name. */
+type NameTaken = { ok: false; error: "name_taken"; name: string; active: boolean };
+export type AddDishResult = { ok: true; id: string; items: KitchenItem[] } | NameTaken;
+export type UpdateDishResult =
+  { ok: true; items: AdminMenuItem[] } | { ok: false; error: "unknown_item" } | NameTaken;
 
 export type KitchenActionResult =
   { ok: true; items: KitchenItem[] } | { ok: false; error: KitchenError | "unknown_item" };
@@ -1089,22 +1096,24 @@ export class Hallmark extends DurableObject<Env> {
   // ---- Kitchen adds dishes and photos ---------------------------------------
 
   /**
-   * Add a dish or drink to the menu (K1), with its photo. It goes on sale today
-   * with the given portions, and every screen loads the menu again: students
-   * see it for the first time already with its picture.
+   * Add a dish or drink to the menu (K1, A1), with its photo. It goes on sale
+   * today with the given portions, and every screen loads the menu again:
+   * students see it for the first time already with its picture. Added off
+   * (A1), it waits until the admin turns it on. A name already in use, by a dish
+   * on or off, is refused.
    */
   async addDish(
-    body: KitchenDishBody,
+    body: AdminDishBody,
     photo: { contentType: string; base64: string },
-  ): Promise<{ id: string; items: KitchenItem[] }> {
+  ): Promise<AddDishResult> {
     return this.exclusive(async () => {
       await this.ensureToday();
-      const id = newDishId(body.name, new Set(this.menu.keys()));
+      const dishes = await this.allDishes();
+      const same = sameName(dishes, body.name);
+      if (same) return { ok: false, error: "name_taken", name: same.name, active: same.active };
+      const id = newDishId(body.name, new Set(dishes.map((d) => d.id)));
       const sort =
-        Math.max(
-          -1,
-          ...[...this.menu.values()].filter((m) => m.category === body.category).map((m) => m.sort),
-        ) + 1;
+        Math.max(-1, ...dishes.filter((d) => d.category === body.category).map((d) => d.sort)) + 1;
       await this.db.batch([
         this.db.insert(schema.menuItems).values({
           id,
@@ -1114,6 +1123,7 @@ export class Hallmark extends DurableObject<Env> {
           pricePesewas: body.pricePesewas,
           startingPortions: body.startingPortions,
           sort: sort === 0 ? SECTION_SORT[body.category] : sort,
+          active: body.active,
           imageVersion: photoVersion(0),
         }),
         this.db.insert(schema.menuImages).values({
@@ -1122,29 +1132,50 @@ export class Hallmark extends DurableObject<Env> {
           data: photo.base64,
           updatedAt: new Date().toISOString(),
         }),
-        this.db.insert(schema.dailyStock).values({
-          date: this.date,
-          itemId: id,
-          portionsLeft: body.startingPortions,
-          soldOut: false,
-        }),
+        // Off: no count for today. Turning it on gives it its starting portions.
+        ...(body.active
+          ? [
+              this.db.insert(schema.dailyStock).values({
+                date: this.date,
+                itemId: id,
+                portionsLeft: body.startingPortions,
+                soldOut: false,
+              }),
+            ]
+          : []),
       ]);
       // Reload so the new dish takes its place in menu order.
       await this.loadDay(this.date);
       await this.broadcast("all", { t: "menu" });
       await this.broadcast("all", this.stockMessage());
-      return { id, items: await this.kitchenStock() };
+      return { ok: true, id, items: await this.kitchenStock() };
     });
   }
 
-  /** Save a new photo of a dish; every screen loads the menu again to show it. */
+  /** Every dish, on or off. */
+  private allDishes() {
+    return this.db
+      .select({
+        id: schema.menuItems.id,
+        name: schema.menuItems.name,
+        category: schema.menuItems.category,
+        active: schema.menuItems.active,
+        sort: schema.menuItems.sort,
+      })
+      .from(schema.menuItems);
+  }
+
+  /** Save a new photo of a dish, on or off; every screen loads the menu again to show it. */
   async setPhoto(itemId: string, contentType: string, base64: string): Promise<boolean> {
     return this.exclusive(async () => {
       await this.ensureToday();
-      const entry = this.menu.get(itemId);
-      if (!entry) return false;
+      const [dish] = await this.db
+        .select({ imageVersion: schema.menuItems.imageVersion })
+        .from(schema.menuItems)
+        .where(eq(schema.menuItems.id, itemId));
+      if (!dish) return false;
       const now = new Date().toISOString();
-      const version = photoVersion(entry.imageVersion);
+      const version = photoVersion(dish.imageVersion);
       await this.db.batch([
         this.db
           .insert(schema.menuImages)
@@ -1158,7 +1189,8 @@ export class Hallmark extends DurableObject<Env> {
           .set({ imageVersion: version })
           .where(eq(schema.menuItems.id, itemId)),
       ]);
-      entry.imageVersion = version;
+      const entry = this.menu.get(itemId);
+      if (entry) entry.imageVersion = version;
       await this.broadcast("all", { t: "menu" });
       return true;
     });
@@ -1221,20 +1253,26 @@ export class Hallmark extends DurableObject<Env> {
    * were ordered at. Turning a dish off takes it off today's menu; turning it on
    * puts it back (with its starting portions, if it wasn't on sale yet today).
    * Starting portions are for the next day; the kitchen sets today's count.
+   * A new name can't be another dish's.
    */
-  async updateMenuItem(itemId: string, patch: AdminMenuPatchBody): Promise<AdminMenuItem[] | null> {
+  async updateMenuItem(itemId: string, patch: AdminMenuPatchBody): Promise<UpdateDishResult> {
     return this.exclusive(async () => {
       await this.ensureToday();
+      if (patch.name !== undefined) {
+        const others = (await this.allDishes()).filter((d) => d.id !== itemId);
+        const same = sameName(others, patch.name);
+        if (same) return { ok: false, error: "name_taken", name: same.name, active: same.active };
+      }
       const updated = await this.db
         .update(schema.menuItems)
         .set(patch)
         .where(eq(schema.menuItems.id, itemId))
         .returning({ id: schema.menuItems.id });
-      if (updated.length === 0) return null;
+      if (updated.length === 0) return { ok: false, error: "unknown_item" };
       await this.loadDay(this.date);
       await this.broadcast("all", { t: "menu" });
       await this.broadcast("all", this.stockMessage());
-      return this.adminMenu();
+      return { ok: true, items: await this.adminMenu() };
     });
   }
 
@@ -1476,6 +1514,11 @@ export function newDishId(name: string, taken: ReadonlySet<string>): string {
   let id = base;
   for (let n = 2; taken.has(id); n++) id = `${base}_${n}`;
   return id;
+}
+
+function sameName<T extends { name: string }>(dishes: T[], name: string): T | undefined {
+  const key = dishKey(name);
+  return dishes.find((d) => dishKey(d.name) === key);
 }
 
 /** Settings rows (text values) over the defaults. Unknown keys and bad numbers are ignored. */

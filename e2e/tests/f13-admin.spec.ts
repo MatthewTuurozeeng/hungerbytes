@@ -117,6 +117,80 @@ test.describe("F13 · admin settings and timing export", () => {
     );
   });
 
+  test("menu: a name in use is refused; a dish added off waits until it is turned on; the admin replaces a photo", async ({
+    browser,
+  }) => {
+    const photo = {
+      name: "dish.png",
+      mimeType: "image/png",
+      buffer: Buffer.from(
+        "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFBQIAX8jx0gAAAABJRU5ErkJggg==",
+        "base64",
+      ),
+    };
+    const ama = await signedInPage(browser, "ama");
+    await ama.goto("/menu");
+    const onPhone = (name: string) => ama.getByRole("listitem").filter({ hasText: name });
+    await expect(onPhone("Jollof rice")).toBeVisible();
+
+    const admin = await adminPage(browser);
+    await admin.getByRole("button", { name: "+ Add a dish" }).click();
+    const form = admin.getByRole("form", { name: "Add a dish" });
+    await form.getByLabel("Name").fill("jollof RICE");
+    await form.getByLabel("Price (GH₵)").fill("18");
+    await form.getByLabel("Photo of the dish").setInputFiles(photo);
+    await form.getByRole("button", { name: "Add to today's menu" }).click();
+    await expect(form.getByRole("alert")).toHaveText("Jollof rice is already on the menu.");
+
+    // What was typed stays; a new name, not on sale yet.
+    await form.getByLabel("Name").fill("Test kelewele");
+    await form.getByRole("radio", { name: "Not yet (off)" }).click();
+    await form.getByLabel("Portions a day").fill("12");
+    await form.getByRole("button", { name: "Add, turned off" }).click();
+    await expect(admin.getByRole("status")).toHaveText(
+      "Test kelewele is added, off. Turn it on when ready.",
+    );
+    const row = admin.getByRole("listitem", { name: "Test kelewele" });
+    const on = row.getByRole("switch", { name: "Test kelewele on the menu" });
+    await expect(on).toHaveAttribute("aria-checked", "false");
+    await expect(onPhone("Test kelewele")).toHaveCount(0);
+
+    // Adding it again points at the one that is off; so does the kitchen's form.
+    const akos = await signedInPage(browser, "akos");
+    for (const [page, message] of [
+      [admin, "Turn it on instead of adding it again."],
+      [akos, "Ask the admin to turn it on."],
+    ] as const) {
+      await page.getByRole("button", { name: "+ Add a dish" }).click();
+      const again = page.getByRole("form", { name: "Add a dish" });
+      await expect(again.getByRole("radiogroup", { name: "On sale" })).toHaveCount(
+        page === admin ? 1 : 0,
+      );
+      await again.getByLabel("Name").fill("Test Kelewele");
+      await again.getByLabel("Price (GH₵)").fill("18");
+      await again.getByLabel("Photo of the dish").setInputFiles(photo);
+      await again.getByRole("button", { name: "Add to today's menu" }).click();
+      await expect(again.getByRole("alert")).toHaveText(
+        `Test kelewele is already in the list, turned off. ${message}`,
+      );
+      await again.getByRole("button", { name: "Cancel" }).click();
+    }
+
+    await on.click();
+    await expect(onPhone("Test kelewele")).toContainText("GH₵ 18.00");
+
+    // A new photo for jollof reaches the phone; a price being typed is kept.
+    const jollof = admin.getByRole("listitem", { name: "Jollof rice" });
+    await jollof.getByLabel("Price of Jollof rice, GH₵").fill("16");
+    await jollof.getByLabel("Change the photo of Jollof rice").setInputFiles(photo);
+    await expect(admin.getByRole("status")).toHaveText("New photo for Jollof rice saved.");
+    await expect(onPhone("Jollof rice").locator("img")).toHaveAttribute(
+      "src",
+      /^\/api\/images\/menu\/jollof\?v=\d+$/,
+    );
+    await expect(jollof.getByLabel("Price of Jollof rice, GH₵")).toHaveValue("16");
+  });
+
   test("export the timing log for a day as CSV", async ({ browser }) => {
     const ben = await apiAs("ben");
     const res = await ben.post("/api/counter/walkup", {

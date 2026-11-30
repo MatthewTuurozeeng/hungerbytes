@@ -1,5 +1,6 @@
 import { MENU_CATEGORIES, type KitchenItem, type MenuCategory } from "@hungerbytes/core";
 import { useEffect, useRef, useState, type FormEvent } from "react";
+import { ApiError } from "../../lib/api";
 import { addDishWithPhoto } from "../../lib/photo";
 import { Button } from "../../ui";
 import { CATEGORY_LABEL } from "../../ui/food/FoodImage";
@@ -17,23 +18,25 @@ export function toPesewas(text: string): number | null {
 /**
  * K1 · Add a dish or drink. It goes on sale today with the portions given, and
  * appears on every student's menu straight away, with the photo of the food
- * taken here (required, so students always see what they are ordering).
+ * taken here (required, so students always see what they are ordering). The
+ * admin (A1) has the same form, and can add a dish turned off for another day.
  */
 export function AddDish({
   onAdded,
   onCancel,
-  path = "/kitchen/menu",
+  admin = false,
 }: {
-  onAdded(name: string, items: KitchenItem[]): void;
+  onAdded(name: string, items: KitchenItem[], onSale: boolean): void;
   onCancel(): void;
-  /** The kitchen's route, or the admin's (A1): the same form either way. */
-  path?: string;
+  /** On A1, not K1. */
+  admin?: boolean;
 }) {
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
   const [category, setCategory] = useState<MenuCategory>("main");
   const [price, setPrice] = useState("");
   const [portions, setPortions] = useState("30");
+  const [onSale, setOnSale] = useState(true);
   const [photo, setPhoto] = useState<File | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -71,14 +74,25 @@ export function AddDish({
           category,
           pricePesewas,
           startingPortions,
+          ...(admin && { active: onSale }),
         },
         photo,
-        path,
+        admin ? "/admin/menu" : "/kitchen/menu",
       );
-      onAdded(name.trim(), r.items);
+      onAdded(name.trim(), r.items, onSale);
     } catch (err) {
       setBusy(false);
       const code = err instanceof Error ? err.message : "";
+      if (err instanceof ApiError && code === "name_taken") {
+        const taken = String(err.body.name);
+        return setError(
+          err.body.active
+            ? `${taken} is already on the menu.`
+            : admin
+              ? `${taken} is already in the list, turned off. Turn it on instead of adding it again.`
+              : `${taken} is already in the list, turned off. Ask the admin to turn it on.`,
+        );
+      }
       setError(
         code === "invalid_request"
           ? "Check the name, price and portions."
@@ -145,6 +159,29 @@ export function AddDish({
         </div>
       </fieldset>
 
+      {admin && (
+        <fieldset className="flex flex-col gap-1.5">
+          <legend className="mb-1.5 text-body font-semibold">On sale</legend>
+          <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="On sale">
+            {[true, false].map((on) => (
+              <button
+                key={String(on)}
+                type="button"
+                role="radio"
+                aria-checked={onSale === on}
+                onClick={() => setOnSale(on)}
+                className={`min-h-11 rounded-button border-[1.5px] px-4 font-bold focus-visible:outline-2 focus-visible:outline-info ${
+                  onSale === on ? "border-ink bg-ink text-on-dark" : "border-line-strong bg-surface"
+                }`}
+              >
+                {onSale === on ? "✓ " : ""}
+                {on ? "Today" : "Not yet (off)"}
+              </button>
+            ))}
+          </div>
+        </fieldset>
+      )}
+
       <div className="grid gap-4 sm:grid-cols-3">
         <label className="flex flex-col gap-1.5">
           <span className="text-body font-semibold">Price (GH₵)</span>
@@ -157,7 +194,9 @@ export function AddDish({
           />
         </label>
         <label className="flex flex-col gap-1.5">
-          <span className="text-body font-semibold">Portions today</span>
+          <span className="text-body font-semibold">
+            {onSale ? "Portions today" : "Portions a day"}
+          </span>
           <input
             inputMode="numeric"
             value={portions}
@@ -204,7 +243,7 @@ export function AddDish({
       )}
       <div className="flex gap-3">
         <Button type="submit" disabled={busy} aria-busy={busy}>
-          {busy ? "Adding…" : "Add to today's menu"}
+          {busy ? "Adding…" : onSale ? "Add to today's menu" : "Add, turned off"}
         </Button>
         <Button type="button" variant="secondary" onClick={onCancel} disabled={busy}>
           Cancel

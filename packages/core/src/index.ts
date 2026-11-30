@@ -9,3 +9,4 @@ export * from "./schemas";
 export * from "./timing";
 export * from "./history";
 export * from "./people";
+export * from "./menu";

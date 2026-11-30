@@ -89,14 +89,30 @@ describe("the kitchen adds a dish", () => {
     expect(order.status).toBe(201);
   });
 
-  it("a second dish with the same name gets its own ID", async () => {
+  it("a name already in use is refused, however it is typed, and nothing is added", async () => {
+    const before = (await menu()).items.length;
+    const dish = { category: "main", pricePesewas: 2000, startingPortions: 5 };
+    for (const name of ["Waakye", " WAAKYE! ", "jollof  RICE"]) {
+      const res = await addDish({ name, ...dish });
+      expect(res.status).toBe(409);
+      expect(await res.json()).toMatchObject({ error: "name_taken", active: true });
+    }
+    expect((await menu()).items).toHaveLength(before);
+  });
+
+  it("the kitchen can't add a dish turned off", async () => {
     const res = await addDish({
-      name: "Waakye",
-      category: "main",
-      pricePesewas: 2000,
-      startingPortions: 5,
+      name: "Bissap",
+      category: "drink",
+      pricePesewas: 500,
+      startingPortions: 8,
+      active: "false",
     });
-    expect(((await res.json()) as { id: string }).id).toBe("waakye_2");
+    expect(res.status).toBe(201);
+    expect((await menu()).items.find((i) => i.id === "bissap")).toMatchObject({ left: 8 });
+  });
+
+  it("a new dish's ID comes from its name and is never reused", () => {
     expect(newDishId("Kelewele & groundnuts!", new Set())).toBe("kelewele_groundnuts");
     expect(newDishId("!!!", new Set(["dish"]))).toBe("dish_2");
   });

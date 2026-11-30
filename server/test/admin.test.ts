@@ -238,6 +238,84 @@ describe("A1 menu", () => {
     expect(res.status).toBe(201);
     expect(await menuItem("waakye")).toMatchObject({ left: 25, pricePesewas: 1800 });
   });
+
+  const jpeg = () => {
+    const bytes = new Uint8Array(64).fill(7);
+    bytes.set([0xff, 0xd8, 0xff, 0xe0]);
+    return bytes;
+  };
+  const add = (name: string, active: string) => {
+    const form = new FormData();
+    for (const [k, v] of Object.entries({
+      name,
+      category: "main",
+      pricePesewas: "1700",
+      startingPortions: "9",
+      active,
+    }))
+      form.set(k, v);
+    form.set("photo", new Blob([jpeg()], { type: "image/jpeg" }), "dish.jpg");
+    return as("admin", "/admin/menu", { method: "POST", body: form });
+  };
+  const putPhoto = async (id: string, username = "admin", bytes = jpeg()) =>
+    call(`/admin/menu/${id}/photo`, {
+      method: "PUT",
+      headers: { "content-type": "image/jpeg", cookie: await cookieFor(username) },
+      body: bytes,
+    });
+
+  it("a dish added off is not on sale until it is turned on, with its starting portions", async () => {
+    expect((await add("Kelewele", "maybe")).status).toBe(400);
+    expect((await add("Kelewele", "false")).status).toBe(201);
+    expect(await menuItem("kelewele")).toBeUndefined();
+    const stock = (await (await as("akos", "/kitchen/stock")).json()) as {
+      items: { id: string }[];
+    };
+    expect(stock.items.some((i) => i.id === "kelewele")).toBe(false);
+    expect((await dishes()).find((d) => d.id === "kelewele")).toMatchObject({
+      active: false,
+      startingPortions: 9,
+    });
+    await patchDish("kelewele", { active: true });
+    expect(await menuItem("kelewele")).toMatchObject({ left: 9, pricePesewas: 1700 });
+  });
+
+  it("a name in use by a dish that is off is refused, and says so", async () => {
+    await patchDish("kelewele", { active: false });
+    const res = await add("kelewele", "true");
+    expect(res.status).toBe(409);
+    expect(await res.json()).toEqual({ error: "name_taken", name: "Kelewele", active: false });
+  });
+
+  it("a different name with the same ID as a dish that is off gets its own ID", async () => {
+    await env.DB.prepare(
+      "UPDATE menu_items SET name = 'Spicy plantain' WHERE id = 'kelewele'",
+    ).run();
+    const res = await add("Kelewele", "true");
+    expect(res.status).toBe(201);
+    expect(await res.json()).toMatchObject({ id: "kelewele_2" });
+  });
+
+  it("renaming a dish to another dish's name is refused; its own name is fine", async () => {
+    expect((await patchDish("coke", { name: "jollof RICE" })).status).toBe(409);
+    expect((await patchDish("coke", { name: "Coca-Cola" })).status).toBe(200);
+  });
+
+  it("the admin replaces a photo, of a dish that is on or off", async () => {
+    for (const id of ["jollof", "kelewele"]) {
+      const before = (await dishes()).find((d) => d.id === id)!.imageUrl;
+      const res = await putPhoto(id);
+      expect(res.status).toBe(200);
+      const { items } = (await res.json()) as { items: AdminMenuItem[] };
+      const after = items.find((d) => d.id === id)!.imageUrl!;
+      expect(after).not.toBe(before);
+      expect((await call(after.slice(4))).status).toBe(200);
+    }
+    expect((await putPhoto("caviar")).status).toBe(404);
+    expect((await putPhoto("jollof", "akos")).status).toBe(403);
+    expect((await putPhoto("jollof", "admin", new Uint8Array([1, 2, 3, 4]))).status).toBe(415);
+    expect((await putPhoto("jollof", "admin", new Uint8Array(2 * 1024 * 1024))).status).toBe(413);
+  });
 });
 
 describe("timing log export", () => {

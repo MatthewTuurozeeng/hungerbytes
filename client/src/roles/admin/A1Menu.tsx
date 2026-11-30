@@ -2,16 +2,19 @@ import { MENU_CATEGORIES, type AdminMenuItem, type AdminMenuPatchBody } from "@h
 import { useCallback, useEffect, useState } from "react";
 import { api } from "../../lib/api";
 import { useLive } from "../../lib/live";
+import { uploadPhoto } from "../../lib/photo";
 import { Button, Chip } from "../../ui";
-import { CATEGORY_LABEL, FoodImage } from "../../ui/food/FoodImage";
+import { CATEGORY_LABEL } from "../../ui/food/FoodImage";
+import { PhotoButton } from "../../ui/food/PhotoButton";
 import { AddDish, toPesewas } from "../kitchen/AddDish";
 
 const field =
   "h-10 rounded-button border-[1.5px] border-line-strong bg-surface px-2 text-body font-bold focus-visible:outline-2 focus-visible:outline-info";
 
 /**
- * A1 · Menu management: add a dish (with its photo, like the kitchen), change
- * a price, turn a dish on or off, and set the portions each day starts with.
+ * A1 · Menu management: add a dish (with its photo, like the kitchen; on sale
+ * today or turned off), change a price or a photo, turn a dish on or off, and
+ * set the portions each day starts with.
  * Every change reaches students' menus at once.
  */
 export function A1Menu() {
@@ -48,6 +51,18 @@ export function A1Menu() {
     }
   }
 
+  async function photo(item: AdminMenuItem, file: File) {
+    setError(null);
+    setDone(null);
+    try {
+      const r = await uploadPhoto<{ items: AdminMenuItem[] }>(`/admin/menu/${item.id}/photo`, file);
+      setItems(r.items);
+      setDone(`New photo for ${item.name} saved.`);
+    } catch {
+      setError(`The photo of ${item.name} didn't upload. Try again, or try another photo.`);
+    }
+  }
+
   return (
     <section aria-labelledby="a1-menu" className="card flex flex-col gap-4">
       <div className="flex items-center justify-between gap-3">
@@ -73,11 +88,13 @@ export function A1Menu() {
 
       {adding && (
         <AddDish
-          path="/admin/menu"
+          admin
           onCancel={() => setAdding(false)}
-          onAdded={(name) => {
+          onAdded={(name, _items, onSale) => {
             setAdding(false);
-            setDone(`${name} is on the menu.`);
+            setDone(
+              onSale ? `${name} is on the menu.` : `${name} is added, off. Turn it on when ready.`,
+            );
             load();
           }}
         />
@@ -107,7 +124,12 @@ export function A1Menu() {
             </h3>
             <ul className="flex flex-col gap-2" aria-label={CATEGORY_LABEL[category]}>
               {inSection.map((item) => (
-                <DishRow key={item.id} item={item} onChange={(p, m) => change(item, p, m)} />
+                <DishRow
+                  key={item.id}
+                  item={item}
+                  onChange={(p, m) => change(item, p, m)}
+                  onPhoto={(f) => photo(item, f)}
+                />
               ))}
             </ul>
           </div>
@@ -120,18 +142,21 @@ export function A1Menu() {
 function DishRow({
   item,
   onChange,
+  onPhoto,
 }: {
   item: AdminMenuItem;
   onChange(patch: AdminMenuPatchBody, message: string): Promise<boolean>;
+  onPhoto(file: File): Promise<void>;
 }) {
   const shown = (item.pricePesewas / 100).toFixed(2);
   const [price, setPrice] = useState(shown);
   const [portions, setPortions] = useState(String(item.startingPortions));
   const [problem, setProblem] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  // When the saved values change (this row or another screen), show them.
+  // When the saved values change (this row or another screen), show them. A new
+  // photo or a change to another dish leaves what is being typed here alone.
   const [seen, setSeen] = useState(item);
-  if (seen !== item) {
+  if (seen.pricePesewas !== item.pricePesewas || seen.startingPortions !== item.startingPortions) {
     setSeen(item);
     setPrice(shown);
     setPortions(String(item.startingPortions));
@@ -150,7 +175,10 @@ function DishRow({
     }
     setProblem(null);
     setBusy(true);
-    await onChange({ pricePesewas, startingPortions }, `${item.name} saved.`);
+    if (await onChange({ pricePesewas, startingPortions }, `${item.name} saved.`)) {
+      setPrice((pricePesewas / 100).toFixed(2));
+      setPortions(String(startingPortions));
+    }
     setBusy(false);
   }
 
@@ -170,13 +198,9 @@ function DishRow({
         item.active ? "bg-surface" : "bg-disabled"
       }`}
     >
-      <FoodImage
-        id={item.id}
-        name={item.name}
-        category={item.category}
-        imageUrl={item.imageUrl}
-        className={`size-12 shrink-0 rounded-[10px] ${item.active ? "" : "opacity-50"}`}
-      />
+      <span className={`flex ${item.active ? "" : "opacity-50"}`}>
+        <PhotoButton item={item} onPhoto={onPhoto} />
+      </span>
       <div className="flex min-w-32 flex-1 flex-col">
         <span className="text-body font-semibold">{item.name}</span>
         {!item.active && (

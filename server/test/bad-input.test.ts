@@ -62,6 +62,7 @@ const routes = (id: string): Route[] => [
   ["PUT", "/admin/settings", "admin"],
   ["POST", "/admin/menu", "admin"],
   ["PATCH", `/admin/menu/${id}`, "admin"],
+  ["PUT", `/admin/menu/${id}/photo`, "admin"],
   ["GET", `/admin/timing-log.csv?date=${id}`, "admin"],
   ["POST", "/admin/live/notice", "admin"],
   ["GET", `/images/menu/${id}?v=${id}`, null],

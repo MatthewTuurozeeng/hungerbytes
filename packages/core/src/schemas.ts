@@ -101,6 +101,9 @@ export const KitchenDishBody = z.object({
   startingPortions: z.number().int().min(0).max(1000),
 });
 
+/** POST /admin/menu: the same, but the admin can add a dish turned off, for another day. */
+export const AdminDishBody = KitchenDishBody.extend({ active: z.boolean().default(true) });
+
 /** A dish photo: JPEG, PNG or WebP, at most this many bytes (the app shrinks photos first). */
 export const MAX_PHOTO_BYTES = 512 * 1024;
 export const PHOTO_TYPES = ["image/jpeg", "image/png", "image/webp"] as const;
@@ -148,6 +151,7 @@ export type WalkupBody = z.infer<typeof WalkupBody>;
 export type ChargeBody = z.infer<typeof ChargeBody>;
 export type StockActionBody = z.infer<typeof StockActionBody>;
 export type KitchenDishBody = z.infer<typeof KitchenDishBody>;
+export type AdminDishBody = z.infer<typeof AdminDishBody>;
 export type SettingsBody = z.infer<typeof SettingsBody>;
 export type AdminMenuPatchBody = z.infer<typeof AdminMenuPatchBody>;
 export type PushSubscribeBody = z.infer<typeof PushSubscribeBody>;

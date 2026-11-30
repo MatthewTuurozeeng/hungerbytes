@@ -2,7 +2,7 @@ import { StockActionBody } from "@hungerbytes/core";
 import { Hono } from "hono";
 import type { AppEnv } from "../env";
 import { getHallmark } from "../hallmark/Hallmark";
-import { addDishFromForm, checkPhoto } from "./dishForm";
+import { addDishFromForm, savePhotoFromBody } from "./dishForm";
 
 const STATUS = { unknown_item: 404, none_left: 409, nothing_to_undo: 409 } as const;
 
@@ -18,17 +18,9 @@ export const kitchen = new Hono<AppEnv>()
     return c.json({ items: result.items });
   })
   /** Add a dish or drink with its photo, on sale from today (see addDishFromForm). */
-  .post("/menu", addDishFromForm)
-  /** A new photo for a dish: the image itself as the body (JPEG, PNG or WebP). */
+  .post("/menu", (c) => addDishFromForm(c, "kitchen"))
+  /** A new photo for a dish. */
   .put("/menu/:itemId/photo", async (c) => {
-    const type = (c.req.header("content-type") ?? "").split(";")[0]!.trim();
-    const photo = checkPhoto(type, new Uint8Array(await c.req.arrayBuffer()));
-    if (!photo.ok) return c.json({ error: photo.error }, photo.status);
-    const saved = await getHallmark(c.env).setPhoto(
-      c.req.param("itemId"),
-      photo.contentType,
-      photo.base64,
-    );
-    if (!saved) return c.json({ error: "unknown_item" }, 404);
-    return c.json({ items: await getHallmark(c.env).kitchenStock() });
+    const failed = await savePhotoFromBody(c, c.req.param("itemId"));
+    return failed ?? c.json({ items: await getHallmark(c.env).kitchenStock() });
   });

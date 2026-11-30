@@ -1,4 +1,4 @@
-import { KitchenDishBody, MAX_PHOTO_BYTES, PHOTO_TYPES } from "@hungerbytes/core";
+import { AdminDishBody, MAX_PHOTO_BYTES, PHOTO_TYPES } from "@hungerbytes/core";
 import type { Context } from "hono";
 import type { AppEnv } from "../env";
 import { getHallmark } from "../hallmark/Hallmark";
@@ -7,18 +7,22 @@ import { getHallmark } from "../hallmark/Hallmark";
  * POST /kitchen/menu and POST /admin/menu: add a dish or drink, on sale from
  * today. A form (multipart) with the dish's details and `photo`: every new
  * dish comes with a picture of the food, so students never see it without one.
+ * The admin can send `active=false` to add it turned off; the kitchen can't.
  */
-export async function addDishFromForm(c: Context<AppEnv>) {
+export async function addDishFromForm(c: Context<AppEnv>, by: "kitchen" | "admin") {
   const form = await c.req.parseBody().catch(() => null);
   if (!form) return c.json({ error: "invalid_request" }, 400);
   const text = (key: string) => (typeof form[key] === "string" ? form[key] : undefined);
   const number = (key: string) => (text(key)?.trim() ? Number(text(key)) : undefined);
-  const parsed = KitchenDishBody.safeParse({
+  /** "true" or "false"; anything else is left as it is, and refused. */
+  const flag = (key: string) => ({ true: true, false: false })[text(key) ?? ""] ?? form[key];
+  const parsed = AdminDishBody.safeParse({
     name: text("name"),
     description: text("description"),
     category: text("category"),
     pricePesewas: number("pricePesewas"),
     startingPortions: number("startingPortions"),
+    active: by === "admin" ? flag("active") : undefined,
   });
   if (!parsed.success) {
     return c.json(
@@ -32,11 +36,27 @@ export async function addDishFromForm(c: Context<AppEnv>) {
   }
   const photo = checkPhoto(file.type, new Uint8Array(await file.arrayBuffer()));
   if (!photo.ok) return c.json({ error: photo.error }, photo.status);
-  return c.json(await getHallmark(c.env).addDish(parsed.data, photo), 201);
+  const result = await getHallmark(c.env).addDish(parsed.data, photo);
+  if (!result.ok) {
+    return c.json({ error: result.error, name: result.name, active: result.active }, 409);
+  }
+  return c.json({ id: result.id, items: result.items }, 201);
+}
+
+/**
+ * PUT …/menu/:itemId/photo: the image itself as the body (JPEG, PNG or WebP).
+ * Null when it is saved, otherwise the error to answer with.
+ */
+export async function savePhotoFromBody(c: Context<AppEnv>, itemId: string) {
+  const type = (c.req.header("content-type") ?? "").split(";")[0]!.trim();
+  const photo = checkPhoto(type, new Uint8Array(await c.req.arrayBuffer()));
+  if (!photo.ok) return c.json({ error: photo.error }, photo.status);
+  const saved = await getHallmark(c.env).setPhoto(itemId, photo.contentType, photo.base64);
+  return saved ? null : c.json({ error: "unknown_item" }, 404);
 }
 
 /** A photo the menu can show: JPEG, PNG or WebP (checked by its first bytes), and small. */
-export function checkPhoto(
+function checkPhoto(
   type: string,
   bytes: Uint8Array,
 ):

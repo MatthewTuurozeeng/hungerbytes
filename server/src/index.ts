@@ -31,6 +31,7 @@ app.use("*", sameOrigin());
 app.use("/kitchen/menu", limitBody(PHOTO_BODY_LIMIT));
 app.use("/kitchen/menu/*", limitBody(PHOTO_BODY_LIMIT));
 app.use("/admin/menu", limitBody(PHOTO_BODY_LIMIT));
+app.use("/admin/menu/*", limitBody(PHOTO_BODY_LIMIT));
 app.use("*", async (c, next) => {
   const photo = /^\/api\/(kitchen|admin)\/menu($|\/)/.test(c.req.path);
   return photo ? next() : limitBody(JSON_BODY_LIMIT)(c, next);

@@ -12,7 +12,7 @@ import { todayCounts, usageEstimate } from "../admin/health";
 import { accraDate, getDb, schema } from "../db";
 import type { AppEnv } from "../env";
 import { getHallmark } from "../hallmark/Hallmark";
-import { addDishFromForm } from "./dishForm";
+import { addDishFromForm, savePhotoFromBody } from "./dishForm";
 
 /** Admin routes (A1). Every route here is behind requireRole("admin") (see index.ts). */
 export const admin = new Hono<AppEnv>()
@@ -31,15 +31,21 @@ export const admin = new Hono<AppEnv>()
 
   // ---- Menu -----------------------------------------------------------------
   .get("/menu", async (c) => c.json({ items: await getHallmark(c.env).adminMenu() }))
-  /** Add a dish with its photo, on sale from today: the same form as the kitchen's. */
-  .post("/menu", addDishFromForm)
+  /** Add a dish with its photo: the kitchen's form, and it can be added turned off. */
+  .post("/menu", (c) => addDishFromForm(c, "admin"))
+  /** A new photo for a dish, on or off. */
+  .put("/menu/:itemId/photo", async (c) => {
+    const failed = await savePhotoFromBody(c, c.req.param("itemId"));
+    return failed ?? c.json({ items: await getHallmark(c.env).adminMenu() });
+  })
   /** Price, name, section, starting portions, or on/off. */
   .patch("/menu/:itemId", async (c) => {
     const parsed = AdminMenuPatchBody.safeParse(await c.req.json().catch(() => null));
     if (!parsed.success) return c.json({ error: "invalid_request" }, 400);
-    const items = await getHallmark(c.env).updateMenuItem(c.req.param("itemId"), parsed.data);
-    if (!items) return c.json({ error: "unknown_item" }, 404);
-    return c.json({ items });
+    const result = await getHallmark(c.env).updateMenuItem(c.req.param("itemId"), parsed.data);
+    if (result.ok) return c.json({ items: result.items });
+    if (result.error === "unknown_item") return c.json({ error: result.error }, 404);
+    return c.json({ error: result.error, name: result.name, active: result.active }, 409);
   })
 
   // ---- Timing log export ----------------------------------------------------

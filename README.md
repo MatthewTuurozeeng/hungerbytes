@@ -254,10 +254,10 @@ All routes are under `/api`. Requests and responses are validated with the Zod s
 | `POST /counter/orders/:id/printed` · `POST /counter/orders/:id/reprint` | counter | Log the coupon print / a reprint |
 | `POST /counter/walkup` | counter | Walk-up order + payment method |
 | `GET /kitchen/stock` · `POST /kitchen/stock/:itemId` | kitchen | Read stock; add portions, take portions off (−1), set count, sold out, undo |
-| `POST /kitchen/menu` · `PUT /kitchen/menu/:itemId/photo` | kitchen | Add a dish or drink, on sale from today; upload a dish photo (the image as the body) |
+| `POST /kitchen/menu` · `PUT /kitchen/menu/:itemId/photo` | kitchen | Add a dish or drink, on sale from today; upload a dish photo (the image as the body). A name another dish has, on or off, is refused (`409 name_taken`) here and on the admin's route |
 | `GET /images/menu/:itemId?v=` | public | A dish photo, cached for a year (the version changes with each new photo) |
 | `GET /admin/settings` · `PUT /admin/settings` | admin | Queue and expiry settings |
-| `GET/POST/PATCH /admin/menu` | admin | Manage menu |
+| `GET/POST /admin/menu` · `PATCH /admin/menu/:itemId` · `PUT /admin/menu/:itemId/photo` | admin | Manage menu: list, add a dish (`active=false` adds it turned off), change it, upload a photo |
 | `GET/POST /admin/people` · `PATCH /admin/people/:id` · `POST /admin/people/:id/password` · `POST /admin/people/:id/topup` | admin | Accounts: list, add (the password is in the answer once), turn off or on, give a new password, top up a Meal Plan for that day |
 | `GET /admin/timing-log.csv?date=` | admin | Export |
 | `GET /admin/health` | admin | Today's orders, money and seconds at the counter; open orders, sold-out dishes, connections; server errors today (with the last 20); free-tier usage estimates; `ok: false` with `problems` when part of it can't be read |
@@ -299,7 +299,7 @@ npm run dev
 
 `npm run dev` runs Vite for the app and `wrangler dev` for the API, with Vite proxying `/api` to Wrangler. Open http://localhost:5173.
 
-**Dish photos.** When the kitchen (K1) or admin uploads a photo, the tablet crops it to a 640 × 640 JPEG and sends it to the API, which keeps it in the D1 table `menu_images` (base64, one row per dish) and adds 1 to the dish's `image_version`. The app shows it from `/api/images/menu/<id>?v=<version>`, and every phone gets it at once through the live socket. Locally that database is a file under `server/.wrangler/state/`; deployed, it is the D1 database on Cloudflare. The photos of the demo menu are kept in git, in `server/seed/photos/<item id>.jpg` (480 × 480): `db:seed:local` / `db:seed:remote` load them for any dish that has no photo yet, and never replace one the kitchen has taken. To change a demo photo for good, replace its file there.
+**Dish photos.** When the kitchen (K1) or admin uploads a photo, the tablet crops it to a 640 × 640 JPEG and sends it to the API, which keeps it in the D1 table `menu_images` (base64, one row per dish) and adds 1 to the dish's `image_version`. The app shows it from `/api/images/menu/<id>?v=<version>`, and every phone gets it at once through the live socket. Locally that database is a file under `server/.wrangler/state/`; deployed, it is the D1 database on Cloudflare. The photos of the demo menu are kept in git, in `server/seed/photos/<item id>.jpg` (480 × 480): `db:seed:local` / `db:seed:remote` load them for any dish that has no photo yet, and never replace one the kitchen or admin has uploaded. To change a demo photo for good, replace its file there.
 
 **Tests have their own database.** `npm run e2e` starts its own app on ports 5174 and 8788, with its own database in `server/.wrangler/e2e/`, and you can keep `npm run dev` running meanwhile. The tests reset orders, stock and photos as they go, and never touch the dishes, photos or orders you entered on 5173.
 

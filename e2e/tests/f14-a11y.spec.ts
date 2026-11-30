@@ -225,5 +225,7 @@ test.describe("F14 · accessibility", () => {
     const admin = await desk(browser, "admin");
     await expect(admin.getByRole("listitem", { name: "Jollof rice" })).toBeVisible();
     await audit(admin, "A1");
+    await admin.getByRole("button", { name: "+ Add a dish" }).click();
+    await audit(admin, "A1 add a dish");
   });
 });

@@ -891,8 +891,8 @@ function SiteFooter() {
           </p>
         </div>
         <div className="flex flex-col gap-1 text-caption text-muted md:items-end">
-          <p>CS 314 Human-Computer Interaction · Ashesi University</p>
-          <p>© 2026 Team HungerBytes. All rights reserved.</p>
+          {/* <p>CS 314 Human-Computer Interaction · Ashesi University</p> */}
+          <p>© 2026 HungerBytes. All rights reserved.</p>
         </div>
       </Container>
     </footer>
