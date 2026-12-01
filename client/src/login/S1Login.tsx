@@ -96,9 +96,7 @@ export function S1Login() {
         <Button type="submit" full disabled={busy || !username.trim() || !password}>
           {busy ? "Logging in…" : "Log in"}
         </Button>
-        <p className="text-center text-caption text-muted">
-          Your Meal Plan is linked already.
-        </p>
+        <p className="text-center text-caption text-muted">Your Meal Plan is linked already.</p>
         <button
           type="button"
           aria-expanded={help}
