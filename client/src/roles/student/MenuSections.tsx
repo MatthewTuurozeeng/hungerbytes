@@ -2,7 +2,7 @@ import { MENU_CATEGORIES, type MenuTodayItem } from "@hungerbytes/core";
 import type { ReactNode } from "react";
 import { CATEGORY_LABEL } from "../../ui/food/FoodImage";
 
-/** The menu in sections (Food, Sides & extras, Drinks), each a list of rows. S2, S3 and S6. */
+/** The menu in sections (Food, Sides & extras, Drinks), each a list of rows. S2, and S3 and S6 through MenuBrowser. */
 export function MenuSections({
   items,
   row,
@@ -30,7 +30,10 @@ export function MenuSections({
             </H>
             <ul className="flex flex-col gap-3" aria-label={CATEGORY_LABEL[category]}>
               {inSection.map((item) => (
-                <li key={item.id}>{row(item)}</li>
+                // A focused button clears the bars kept in view above and below (WCAG 2.4.11).
+                <li key={item.id} className="[&_button]:scroll-mt-36 [&_button]:scroll-mb-24">
+                  {row(item)}
+                </li>
               ))}
             </ul>
           </section>

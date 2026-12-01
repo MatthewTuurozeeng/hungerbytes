@@ -12,7 +12,7 @@ import {
 import { useNavigate } from "react-router";
 import { useMenuToday } from "../../lib/menu";
 import { BackLink, Button, Chip, DishRow } from "../../ui";
-import { MenuSections } from "./MenuSections";
+import { MenuBrowser } from "./MenuBrowser";
 import { useStudent } from "./StudentContext";
 
 const itemsLabel = (n: number) => `${n} item${n === 1 ? "" : "s"}`;
@@ -22,6 +22,7 @@ const itemsLabel = (n: number) => `${n} item${n === 1 ? "" : "s"}`;
  * "Sold out" tag (fix 16). Add is disabled on dishes the balance cannot cover,
  * with "Not enough balance" under the price (fix 7). Once added, − n + sets
  * how many portions (up to what is left, MAX_PER_ITEM, and the balance).
+ * Search and the section buttons (MenuBrowser) save scrolling.
  */
 export function S3Menu() {
   const navigate = useNavigate();
@@ -85,7 +86,7 @@ export function S3Menu() {
       )}
       {menu?.items.length === 0 && <p className="text-muted">No menu yet today.</p>}
 
-      <MenuSections
+      <MenuBrowser
         items={menu?.items ?? []}
         row={(item) => {
           const state = stateOf(item);

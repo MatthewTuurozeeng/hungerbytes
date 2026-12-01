@@ -125,6 +125,9 @@ test.describe("F14 · accessibility", () => {
     await ama.getByRole("listitem").filter({ hasText: "Jollof rice" }).getByRole("button").click();
     await expect(ama.getByText(/left$/).first()).toBeVisible();
     await phoneScreen(ama, "S3");
+    await ama.getByRole("searchbox", { name: "Search the menu" }).fill("pizza");
+    await phoneScreen(ama, "S3 nothing found");
+    await ama.getByRole("button", { name: "Clear search" }).click();
 
     await ama.getByRole("button", { name: /Review/ }).click();
     await expect(ama).toHaveURL("/review");

@@ -16,7 +16,7 @@ import { Navigate, useNavigate } from "react-router";
 import { ApiError, api } from "../../lib/api";
 import { useMenuToday } from "../../lib/menu";
 import { BackLink, Button, Chip, DishRow } from "../../ui";
-import { MenuSections } from "./MenuSections";
+import { MenuBrowser } from "./MenuBrowser";
 import { useStudent } from "./StudentContext";
 
 /**
@@ -140,7 +140,7 @@ export function S6Edit() {
           Loading…
         </p>
       )}
-      <MenuSections
+      <MenuBrowser
         items={menu?.items ?? []}
         row={(item) => {
           const state = stateOf(item);

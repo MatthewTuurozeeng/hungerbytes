@@ -353,7 +353,7 @@ Code comments, tests and commits name features by these numbers. "fix 7" and the
 | F2 | Database and seed data | – | `server/test/seed.test.ts` |
 | F3 | Login, role-based access, first-login password, login help | S1, S1b | `f3-login`, `forgot-password` |
 | F4 | The Hallmark coordinator and live connection | all | `f4-live` |
-| F5 | Menu, dish photos and kitchen stock | S2, S3, K1 | `f5-stock`, `menu-photos` |
+| F5 | Menu, search and sections, dish photos and kitchen stock | S2, S3, S6, K1 | `f5-stock`, `menu-search`, `menu-photos` |
 | F6 | Ordering: cart, quantities, review, PIN, takeout | S3, S4, S5 | `f6-ordering`, `quantities`, `takeout` |
 | F7 | Edit and cancel | S5b, S6 | `f7-edit-cancel` |
 | F8 | Counter: find, check, edit, charge, print | C1, C2, C3, C5 | `f8-counter` |
