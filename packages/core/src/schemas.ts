@@ -79,6 +79,12 @@ export const ChargeBody = z
   })
   .refine((b) => !(b.payAll && b.payDifference), "Pay all of it or the difference, not both");
 
+/**
+ * C6 · Refund a paid order. `restock`: the food was not handed over (or came
+ * back untouched), so its portions go back on sale.
+ */
+export const RefundBody = z.object({ restock: z.boolean().default(true) });
+
 export const WalkupBody = z.object({
   items: z
     .array(z.object({ itemId, qty: z.number().int().min(1).max(20) }))
@@ -153,6 +159,7 @@ export type LoginBody = z.infer<typeof LoginBody>;
 export type OrderBody = z.infer<typeof OrderBody>;
 export type WalkupBody = z.infer<typeof WalkupBody>;
 export type ChargeBody = z.infer<typeof ChargeBody>;
+export type RefundBody = z.infer<typeof RefundBody>;
 export type StockActionBody = z.infer<typeof StockActionBody>;
 export type KitchenDishBody = z.infer<typeof KitchenDishBody>;
 export type AdminDishBody = z.infer<typeof AdminDishBody>;

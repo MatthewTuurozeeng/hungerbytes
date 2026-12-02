@@ -5,6 +5,7 @@ import {
   NameSearchQuery,
   OrderBody,
   PinParam,
+  RefundBody,
   WalkupBody,
   historyTotals,
   type CounterHistory,
@@ -23,6 +24,7 @@ const CHARGE_STATUS = {
   expired: 409,
   already_paid: 409,
   cancelled: 409,
+  refunded: 409,
   balance_too_low: 409,
   no_meal_plan: 409,
   empty_order: 400,
@@ -86,6 +88,9 @@ export const counter = new Hono<AppEnv>()
     if (order.status === "PAID" || order.status === "COLLECTED") {
       return c.json({ error: "already_paid", paidAt: order.paidAt, orderId: order.id }, 409);
     }
+    if (order.status === "REFUNDED") {
+      return c.json({ error: "refunded", refundedAt: order.refundedAt }, 409);
+    }
 
     const now = new Date();
     const counterUserId = c.get("user")!.id;
@@ -109,7 +114,7 @@ export const counter = new Hono<AppEnv>()
   /**
    * C6 · History: a day's paid orders (today unless `date` is given), last paid
    * first, each with how it was paid and who charged it, and the day's totals
-   * by Meal Plan, cash and MoMo.
+   * by Meal Plan, cash and MoMo. Refunded orders are listed too, outside the totals.
    */
   .get("/history", async (c) => {
     const query = CounterHistoryQuery.safeParse(c.req.query());
@@ -117,7 +122,10 @@ export const counter = new Hono<AppEnv>()
     const date = query.data.date ?? accraDate();
     const orders = await historyOrders(
       c.get("db"),
-      and(eq(schema.orders.date, date), inArray(schema.orders.status, ["PAID", "COLLECTED"]))!,
+      and(
+        eq(schema.orders.date, date),
+        inArray(schema.orders.status, ["PAID", "COLLECTED", "REFUNDED"]),
+      )!,
     );
     orders.sort((a, b) => (b.paidAt ?? "").localeCompare(a.paidAt ?? "") || b.ticket - a.ticket);
     return c.json({ date, orders, totals: historyTotals(orders) } satisfies CounterHistory);
@@ -193,6 +201,36 @@ export const counter = new Hono<AppEnv>()
         { error, itemId, paidAt, expiredAt, balancePesewas, totalPesewas },
         CHARGE_STATUS[error],
       );
+    }
+    return c.json({ receipt: result.receipt });
+  })
+
+  /** C2 · Cancel the unpaid order of the student at the desk. Nothing was charged. */
+  .post("/orders/:id/cancel", async (c) => {
+    const result = await getHallmark(c.env).counterCancel(c.req.param("id"), c.get("user")!.id);
+    if (!result.ok) {
+      const { error, paidAt, expiredAt } = result;
+      return c.json({ error, paidAt, expiredAt }, CHARGE_STATUS[error]);
+    }
+    return c.json({ ok: true, ticket: result.ticket });
+  })
+
+  /**
+   * C6 · Refund a paid order (today's only): the Meal Plan part goes back on
+   * the Meal Plan; the counter hands back cash and MoMo. `restock` puts the
+   * portions back on sale.
+   */
+  .post("/orders/:id/refund", async (c) => {
+    const parsed = RefundBody.safeParse(await c.req.json().catch(() => ({})));
+    if (!parsed.success) return c.json({ error: "invalid_request" }, 400);
+    const result = await getHallmark(c.env).refund(
+      c.req.param("id"),
+      c.get("user")!.id,
+      parsed.data,
+    );
+    if (!result.ok) {
+      const { error, refundedAt } = result;
+      return c.json({ error, refundedAt }, error === "not_found" ? 404 : 409);
     }
     return c.json({ receipt: result.receipt });
   })

@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { historyTotals, paidWith, paymentLabel, paymentLines, type HistoryOrder } from "../src";
+import {
+  historyTotals,
+  paidWith,
+  paymentLabel,
+  paymentLines,
+  refundLines,
+  type HistoryOrder,
+} from "../src";
 
 const order = (o: Partial<HistoryOrder>): HistoryOrder => ({
   id: "o",
@@ -12,6 +19,7 @@ const order = (o: Partial<HistoryOrder>): HistoryOrder => ({
   paidAt: "2026-11-28T12:10:00.000Z",
   cancelledAt: null,
   expiredAt: null,
+  refundedAt: null,
   paymentMethod: "meal_plan",
   mealPlanPesewas: 3000,
   differencePesewas: 0,
@@ -49,6 +57,18 @@ describe("historyTotals and paidWith", () => {
       mealPlanPesewas: 3000 + 1000,
       cashPesewas: 2000 + 800,
       momoPesewas: 1500,
+      refunds: 0,
+      refundedPesewas: 0,
+    });
+  });
+
+  it("counts refunded orders apart, outside the takings", () => {
+    const refunded = order({ status: "REFUNDED", paymentMethod: "cash", totalPesewas: 1200 });
+    expect(historyTotals([...day, refunded])).toMatchObject({
+      orders: 4,
+      cashPesewas: 2000 + 800,
+      refunds: 1,
+      refundedPesewas: 1200,
     });
   });
 
@@ -75,5 +95,23 @@ describe("paymentLines", () => {
       "MoMo top-up: GH₵ 8.00",
     ]);
     expect(paymentLines(order({ paymentMethod: null }))).toEqual([]);
+  });
+});
+
+describe("refundLines", () => {
+  it("the Meal Plan part goes back on it; cash and MoMo are handed back", () => {
+    expect(refundLines(order({}))).toEqual(["GH₵ 30.00 goes back on the Meal Plan"]);
+    expect(refundLines(order({ paymentMethod: "cash", mealPlanPesewas: 0 }))).toEqual([
+      "Give back GH₵ 30.00 in cash",
+    ]);
+    expect(refundLines(order({ paymentMethod: "momo", mealPlanPesewas: 0 }))).toEqual([
+      "Send back GH₵ 30.00 by MoMo",
+    ]);
+    expect(
+      refundLines(
+        order({ mealPlanPesewas: 2200, differencePesewas: 800, differenceMethod: "cash" }),
+      ),
+    ).toEqual(["GH₵ 22.00 goes back on the Meal Plan", "Give back GH₵ 8.00 in cash"]);
+    expect(refundLines(order({ paymentMethod: null }))).toEqual([]);
   });
 });

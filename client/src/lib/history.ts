@@ -10,6 +10,8 @@ export function statusLabel(status: OrderStatus): { text: string; tone: "good" |
       return { text: "Cancelled", tone: "warn" };
     case "EXPIRED":
       return { text: "Expired", tone: "warn" };
+    case "REFUNDED":
+      return { text: "Refunded", tone: "info" };
     default:
       return { text: "In progress", tone: "info" };
   }

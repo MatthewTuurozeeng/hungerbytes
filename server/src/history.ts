@@ -1,5 +1,5 @@
 import type { CounterHistoryOrder, HistoryOrder } from "@hungerbytes/core";
-import { and, asc, desc, eq, gte, type SQL } from "drizzle-orm";
+import { and, asc, desc, eq, gte, inArray, type SQL } from "drizzle-orm";
 import { alias } from "drizzle-orm/sqlite-core";
 import { schema, type Db } from "./db";
 
@@ -47,18 +47,25 @@ export async function historyOrders(
       .where(span)
       .orderBy(asc(schema.menuItems.sort)),
     db
-      .select({ orderId: schema.timingLog.orderId, name: staff.displayName })
+      .select({
+        orderId: schema.timingLog.orderId,
+        event: schema.timingLog.event,
+        name: staff.displayName,
+      })
       .from(schema.timingLog)
       .innerJoin(o, eq(o.id, schema.timingLog.orderId))
       .innerJoin(staff, eq(staff.id, schema.timingLog.counterUserId))
-      .where(and(span, eq(schema.timingLog.event, "charged"))),
+      .where(and(span, inArray(schema.timingLog.event, ["charged", "refunded"]))),
   ]);
 
   const itemsOf = new Map<string, HistoryOrder["items"]>();
   for (const { orderId, ...item } of items) {
     itemsOf.set(orderId, [...(itemsOf.get(orderId) ?? []), item]);
   }
-  const servedBy = new Map(charged.map((c) => [c.orderId, c.name]));
+  const byEvent = (event: string) =>
+    new Map(charged.filter((c) => c.event === event).map((c) => [c.orderId, c.name]));
+  const servedBy = byEvent("charged");
+  const refundedBy = byEvent("refunded");
 
   return rows.map(({ order, studentName, studentId }) => {
     // A student's order says meal_plan from the start; it is paid only once paid_at is set.
@@ -74,12 +81,14 @@ export async function historyOrders(
       paidAt: order.paidAt,
       cancelledAt: order.cancelledAt,
       expiredAt: order.expiredAt,
+      refundedAt: order.refundedAt,
       paymentMethod: method,
       mealPlanPesewas: method === "meal_plan" ? order.totalPesewas - order.differencePesewas : 0,
       differencePesewas: order.differencePesewas,
       differenceMethod: order.differenceMethod,
       student: order.userId ? { name: studentName ?? "Unknown", studentId } : null,
       servedBy: servedBy.get(order.id) ?? null,
+      refundedBy: refundedBy.get(order.id) ?? null,
     };
   });
 }
@@ -89,5 +98,6 @@ export function forStudent(order: CounterHistoryOrder): HistoryOrder {
   const own: Partial<CounterHistoryOrder> = { ...order };
   delete own.student;
   delete own.servedBy;
+  delete own.refundedBy;
   return own as HistoryOrder;
 }

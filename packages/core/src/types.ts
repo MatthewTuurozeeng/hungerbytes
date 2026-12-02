@@ -11,6 +11,8 @@ export const ORDER_STATUSES = [
   "COLLECTED",
   "CANCELLED",
   "EXPIRED",
+  /** Paid, then cancelled at the counter and the money given back. */
+  "REFUNDED",
 ] as const;
 export type OrderStatus = (typeof ORDER_STATUSES)[number];
 
@@ -197,12 +199,33 @@ export interface ChargeReceipt {
   paidAt: IsoTime;
 }
 
+/** POST /counter/orders/:id/refund succeeded (C6): what to give back, and how. */
+export interface RefundReceipt {
+  orderId: string;
+  ticket: number;
+  walkup: boolean;
+  paymentMethod: PaymentMethod;
+  totalPesewas: Pesewas;
+  /** Put back on the student's Meal Plan. */
+  mealPlanPesewas: Pesewas;
+  /** Handed back by the counter: a top-up, or a whole order paid by cash or MoMo. */
+  differencePesewas: Pesewas;
+  differenceMethod: "cash" | "momo" | null;
+  /** The portions went back on sale. */
+  restocked: boolean;
+  refundedAt: IsoTime;
+}
+
+/** Why the counter could not refund a paid order (C6). */
+export type RefundError = "not_found" | "not_paid" | "already_refunded" | "not_today";
+
 /** Why the counter could not find or charge an order (C5). */
 export type CounterError =
   | "not_found"
   | "expired"
   | "already_paid"
   | "cancelled"
+  | "refunded"
   | "balance_too_low"
   | "empty_order"
   | "not_in_order"

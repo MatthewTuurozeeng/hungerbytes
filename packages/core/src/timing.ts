@@ -1,7 +1,17 @@
 import type { IsoTime, OrderStatus, PaymentMethod } from "./types";
 
 /** What the counter logs for each order (README section 7, `timing_log`). */
-export const TIMING_EVENTS = ["pin_typed", "found", "charged", "printed", "reprinted"] as const;
+export const TIMING_EVENTS = [
+  "pin_typed",
+  "found",
+  "charged",
+  "printed",
+  "reprinted",
+  /** The counter cancelled an unpaid order for the student (C2). */
+  "cancelled",
+  /** The counter refunded a paid order (C6). */
+  "refunded",
+] as const;
 export type TimingEvent = (typeof TIMING_EVENTS)[number];
 
 export interface TimingOrder {

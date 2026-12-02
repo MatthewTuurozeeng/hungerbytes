@@ -47,6 +47,8 @@ interface Student {
 
 const CANCELLED_NOTICE = "Order cancelled. Nothing was charged.";
 const PAID_NOTICE = "Paid ✓ Collect your food with your coupon.";
+const REFUNDED_NOTICE =
+  "Your order was cancelled at the counter and refunded. The Meal Plan part is back on your balance.";
 /** F11: the hold ran out before the student reached the counter. */
 const expiredNotice = (at: string) =>
   `Your order expired at ${clock(at)}. Nothing was charged. The food went back on the menu.`;
@@ -186,6 +188,10 @@ export function StudentProvider({ children }: { children: ReactNode }) {
     if (m.status === "PAID") {
       setNotice({ text: PAID_NOTICE, tone: "good" });
       loadBalance().catch(() => undefined); // less what was just spent
+    }
+    if (m.status === "REFUNDED") {
+      setNotice({ text: REFUNDED_NOTICE, tone: "good" });
+      loadBalance().catch(() => undefined); // with the refund back on it
     }
     if (m.status === "EXPIRED") setNotice({ text: expiredNotice(m.deadline), tone: "warn" });
     if (!isOpen(m.status)) {

@@ -16,10 +16,11 @@ interface SearchResult {
   totalPesewas: number;
 }
 
-/** C5 errors shown on C1: a title and what to do next. */
+/** C5 errors shown on C1: a title and what to do next. `good`: news, not an error. */
 export interface FindError {
   title: string;
   body: string;
+  tone?: "good";
 }
 
 /** "482 1" while typing; the stored value is digits only. */
@@ -128,10 +129,14 @@ export function C1Find({
       {error && (
         <div
           id="find-error"
-          role="alert"
-          className="rounded-card border-[1.5px] border-warn bg-warn-tint p-4"
+          role={error.tone === "good" ? "status" : "alert"}
+          className={`rounded-card border-[1.5px] p-4 ${
+            error.tone === "good" ? "border-good bg-good-tint" : "border-warn bg-warn-tint"
+          }`}
         >
-          <p className="text-bar font-bold text-warn">{error.title}</p>
+          <p className={`text-bar font-bold ${error.tone === "good" ? "text-good" : "text-warn"}`}>
+            {error.title}
+          </p>
           <p className="text-body">{error.body}</p>
         </div>
       )}
@@ -184,6 +189,11 @@ function findError(e: unknown, pin: string): FindError {
         return {
           title: `PIN ${shown} was already paid at ${clock(String(e.body.paidAt))}`,
           body: "Nothing more has been charged. The student should already have a coupon.",
+        };
+      case "refunded":
+        return {
+          title: `PIN ${shown} was refunded at ${clock(String(e.body.refundedAt))}`,
+          body: "The order was cancelled and the money given back. The student can order again.",
         };
       case "invalid_request":
         return { title: "A PIN is 5 digits", body: "Type all 5 digits and press Enter." };

@@ -52,4 +52,18 @@ export class SimulatedMealPlan {
         .where(eq(accounts.userId, userId)),
     ] as const;
   }
+
+  /**
+   * Give `amount` back for a refunded order, the same day it was charged. The
+   * charge record stays as it was: the order says it was refunded.
+   */
+  refundStatement(userId: string, amount: number, at: string) {
+    return this.db
+      .update(accounts)
+      .set({
+        balancePesewas: sql`${balanceOn(at.slice(0, 10))} + ${amount}`,
+        balanceDate: at.slice(0, 10),
+      })
+      .where(eq(accounts.userId, userId));
+  }
 }

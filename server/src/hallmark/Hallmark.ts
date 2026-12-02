@@ -71,6 +71,9 @@ import {
   type MenuToday,
   type OrderItem,
   type OrderLine,
+  type RefundBody,
+  type RefundError,
+  type RefundReceipt,
   type Role,
   type Settings,
   type Stock,
@@ -185,6 +188,15 @@ export type WalkupResult =
   | { ok: false; error: WalkupError; itemId: string; left?: number };
 
 export type CancelResult = { ok: true } | { ok: false; error: NoOrderError };
+
+/** The counter cancelled an unpaid order for the student at the desk (C2). */
+export type CounterCancelResult =
+  | { ok: true; ticket: number }
+  | { ok: false; error: CounterError; paidAt?: string | null; expiredAt?: string | null };
+
+export type RefundResult =
+  | { ok: true; receipt: RefundReceipt }
+  | { ok: false; error: RefundError; refundedAt?: string | null };
 
 /** Another dish, on or off, already has this name. */
 type NameTaken = { ok: false; error: "name_taken"; name: string; active: boolean };
@@ -846,7 +858,28 @@ export class Hallmark extends DurableObject<Env> {
     const order = this.openOrderOf(userId);
     if (!order) return this.noOpenOrder(userId);
     if (!canMove(order.status, "CANCELLED")) return { ok: false, error: "already_paid" };
+    await this.cancelOpen(order);
+    return { ok: true };
+  }
 
+  /**
+   * C2 · The student at the desk no longer wants their unpaid order: the
+   * counter cancels it for them, as S5b would. Nothing was charged.
+   */
+  async counterCancel(orderId: string, counterUserId: string): Promise<CounterCancelResult> {
+    return this.exclusive(async () => {
+      await this.ensureToday();
+      await this.expireDue();
+      const order = this.openOrders.get(orderId);
+      if (!order?.userId) return this.notChargeable(orderId);
+      await this.cancelOpen(order, counterUserId);
+      return { ok: true, ticket: order.ticket };
+    });
+  }
+
+  /** Cancel an open order: portions go back, it leaves the queue, the student is told. */
+  private async cancelOpen(order: OpenOrder, counterUserId?: string): Promise<void> {
+    const userId = order.userId!;
     const stock = release(Object.fromEntries(this.stock), portions(order.items));
     const itemIds = this.onSale(order.items.map((i) => i.itemId));
     const now = new Date().toISOString();
@@ -857,6 +890,13 @@ export class Hallmark extends DurableObject<Env> {
         .set({ status: "CANCELLED", cancelledAt: now })
         .where(eq(schema.orders.id, order.id)),
       ...this.stockWrites(stock, itemIds),
+      ...(counterUserId
+        ? [
+            this.db
+              .insert(schema.timingLog)
+              .values({ orderId: order.id, event: "cancelled", at: now, counterUserId }),
+          ]
+        : []),
     ]);
 
     for (const id of itemIds) this.stock.set(id, { id, ...stock[id]! });
@@ -871,7 +911,6 @@ export class Hallmark extends DurableObject<Env> {
       waitSec: 0,
       deadline: now,
     });
-    return { ok: true };
   }
 
   // ---- Counter (F8) ---------------------------------------------------------
@@ -894,6 +933,8 @@ export class Hallmark extends DurableObject<Env> {
         return { ok: false, error: "expired", expiredAt: row.expiredAt };
       case "CANCELLED":
         return { ok: false, error: "cancelled" };
+      case "REFUNDED":
+        return { ok: false, error: "refunded" };
       default:
         return { ok: false, error: "not_found" };
     }
@@ -1012,6 +1053,101 @@ export class Hallmark extends DurableObject<Env> {
         differenceMethod: difference > 0 ? (body.payDifference ?? null) : null,
         newBalancePesewas: (balance ?? 0) - mealPlanAmount,
         paidAt: now,
+      },
+    };
+  }
+
+  // ---- Refunds (C6) ---------------------------------------------------------
+
+  /**
+   * Refund a paid order: someone came back to cancel it after paying. Only an
+   * order paid today: the Meal Plan is a daily amount, and the counter's cash
+   * and MoMo are counted by day. The Meal Plan part goes back on the Meal Plan;
+   * the counter hands back cash and MoMo itself. With `restock`, the food was
+   * never handed over, so its portions go back on sale.
+   */
+  async refund(orderId: string, counterUserId: string, body: RefundBody): Promise<RefundResult> {
+    return this.exclusive(() => this.refundNow(orderId, counterUserId, body));
+  }
+
+  private async refundNow(
+    orderId: string,
+    counterUserId: string,
+    body: RefundBody,
+  ): Promise<RefundResult> {
+    await this.ensureToday();
+    const [order] = await this.db.select().from(schema.orders).where(eq(schema.orders.id, orderId));
+    if (!order) return { ok: false, error: "not_found" };
+    if (order.status === "REFUNDED") {
+      return { ok: false, error: "already_refunded", refundedAt: order.refundedAt };
+    }
+    if (!canMove(order.status, "REFUNDED") || !order.paidAt || !order.paymentMethod) {
+      return { ok: false, error: "not_paid" };
+    }
+    if (order.date !== this.date) return { ok: false, error: "not_today" };
+
+    const items = await this.db
+      .select({
+        itemId: schema.orderItems.itemId,
+        qty: schema.orderItems.qty,
+        pricePesewas: schema.orderItems.pricePesewas,
+      })
+      .from(schema.orderItems)
+      .where(eq(schema.orderItems.orderId, orderId));
+    const method = order.paymentMethod;
+    const mealPlanAmount =
+      method === "meal_plan" ? order.totalPesewas - order.differencePesewas : 0;
+    const handBack = method === "meal_plan" ? order.differencePesewas : order.totalPesewas;
+    const handBackMethod = method === "meal_plan" ? order.differenceMethod : method;
+
+    // Only dishes still on sale get their portions back.
+    const restocked = body.restock ? this.onSale(items.map((i) => i.itemId)) : [];
+    const stock = release(
+      Object.fromEntries(this.stock),
+      portions(items.filter((i) => restocked.includes(i.itemId))),
+    );
+    const now = new Date().toISOString();
+
+    await this.db.batch([
+      this.db
+        .update(schema.orders)
+        .set({ status: "REFUNDED", refundedAt: now })
+        .where(eq(schema.orders.id, orderId)),
+      ...this.stockWrites(stock, restocked),
+      this.db
+        .insert(schema.timingLog)
+        .values({ orderId, event: "refunded", at: now, counterUserId }),
+      ...(order.userId && mealPlanAmount > 0
+        ? [this.mealPlan.refundStatement(order.userId, mealPlanAmount, now)]
+        : []),
+    ]);
+
+    for (const id of restocked) this.stock.set(id, { id, ...stock[id]! });
+    if (restocked.length) await this.broadcast("all", this.stockMessage());
+    // The student's phone reads its balance again and says what happened.
+    if (order.userId) {
+      await this.sendToUser(order.userId, {
+        t: "order",
+        status: "REFUNDED",
+        ahead: 0,
+        waitSec: 0,
+        deadline: now,
+      });
+    }
+
+    return {
+      ok: true,
+      receipt: {
+        orderId,
+        ticket: order.ticket,
+        walkup: order.userId === null,
+        paymentMethod: method,
+        totalPesewas: order.totalPesewas,
+        mealPlanPesewas: mealPlanAmount,
+        differencePesewas: handBack,
+        differenceMethod: handBack > 0 ? handBackMethod : null,
+        restocked: restocked.length > 0,
+        refundedAt: now,
       },
     };
   }

@@ -59,6 +59,7 @@ export default function Counter() {
           onBack={() => setScreen(fresh())}
           onEdit={() => setScreen({ at: "edit", order: screen.order })}
           onGone={(error) => setScreen(fresh(error))}
+          onCancelled={(notice) => setScreen(fresh(notice))}
           onPaid={(receipt) => setScreen({ at: "paid", receipt })}
         />
       );

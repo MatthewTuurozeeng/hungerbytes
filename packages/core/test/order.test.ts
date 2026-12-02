@@ -21,6 +21,8 @@ describe("canMove", () => {
     ["CALLED", "CANCELLED"],
     ["CALLED", "EXPIRED"],
     ["PAID", "COLLECTED"],
+    ["PAID", "REFUNDED"],
+    ["COLLECTED", "REFUNDED"],
   ] as const)("allows %s → %s", (from, to) => expect(canMove(from, to)).toBe(true));
 
   it.each([
@@ -31,10 +33,13 @@ describe("canMove", () => {
     ["EXPIRED", "PAID"],
     ["CANCELLED", "CALLED"],
     ["COLLECTED", "PAID"],
+    ["WAITING", "REFUNDED"],
+    ["CANCELLED", "REFUNDED"],
+    ["REFUNDED", "PAID"],
   ] as const)("refuses %s → %s", (from, to) => expect(canMove(from, to)).toBe(false));
 
   it("final statuses go nowhere", () => {
-    for (const from of ["COLLECTED", "CANCELLED", "EXPIRED"] as const)
+    for (const from of ["CANCELLED", "EXPIRED", "REFUNDED"] as const)
       for (const to of ORDER_STATUSES) expect(canMove(from, to)).toBe(false);
   });
 });

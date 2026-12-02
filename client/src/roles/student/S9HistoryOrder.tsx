@@ -67,6 +67,11 @@ export function S9HistoryOrder() {
                 Paid at the counter at {clock(order.paidAt)}
               </p>
             )}
+            {order.refundedAt && (
+              <p className="text-caption text-muted">
+                Cancelled at the counter and refunded at {clock(order.refundedAt)}
+              </p>
+            )}
             {order.cancelledAt && (
               <p className="text-caption text-muted">
                 Cancelled at {clock(order.cancelledAt)} · nothing was charged
@@ -106,6 +111,18 @@ export function S9HistoryOrder() {
                     {formatGhs(order.mealPlanPesewas)} from your Meal Plan,{" "}
                     {formatGhs(order.differencePesewas)} by{" "}
                     {order.differenceMethod === "cash" ? "cash" : "MoMo"} at the counter
+                  </p>
+                )}
+                {order.refundedAt && (
+                  <p className="text-caption font-semibold">
+                    Refunded:{" "}
+                    {order.paymentMethod === "meal_plan"
+                      ? `${formatGhs(order.mealPlanPesewas)} back on your Meal Plan${
+                          order.differencePesewas > 0
+                            ? `, ${formatGhs(order.differencePesewas)} given back by ${order.differenceMethod === "cash" ? "cash" : "MoMo"}`
+                            : ""
+                        }`
+                      : `${formatGhs(order.totalPesewas)} given back by ${order.paymentMethod === "cash" ? "cash" : "MoMo"}`}
                   </p>
                 )}
               </>

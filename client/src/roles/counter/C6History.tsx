@@ -3,17 +3,19 @@ import {
   formatGhs,
   paidWith,
   paymentLabel,
+  refundLines,
   type ChargeReceipt,
   type CounterHistory,
   type CounterHistoryOrder,
   type PaymentMethod,
+  type RefundReceipt,
 } from "@hungerbytes/core";
 import { useEffect, useRef, useState } from "react";
-import { api } from "../../lib/api";
+import { ApiError, api } from "../../lib/api";
 import { dayLabel, itemsSummary } from "../../lib/history";
 import { useKeys } from "../../lib/keys";
 import { clock } from "../../lib/time";
-import { Button, StaffBar } from "../../ui";
+import { Button, Chip, StaffBar } from "../../ui";
 import { printCoupon } from "./C3Paid";
 import { Coupon } from "./Coupon";
 import { couponOutput } from "./couponPdf";
@@ -49,7 +51,10 @@ function receiptOf(o: CounterHistoryOrder): ChargeReceipt {
  * first, with how each was paid (Meal Plan, cash, MoMo, or the Meal Plan with
  * the difference in cash or MoMo) and who charged it, and the day's totals by
  * method. Filter by method, search by name, student ID or ticket; ↑ ↓ pick an
- * order, F5 reprints its coupon; Esc goes back to C1.
+ * order, F5 reprints its coupon; Esc goes back to C1. A paid order of today can
+ * be refunded when someone comes back to cancel it: the Meal Plan part goes
+ * back on the Meal Plan, the counter hands back cash or MoMo, and the food goes
+ * back on sale if it was never handed over.
  */
 export function C6History({ onBack }: { onBack(): void }) {
   const [date, setDate] = useState(today);
@@ -60,6 +65,14 @@ export function C6History({ onBack }: { onBack(): void }) {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [printed, setPrinted] = useState<string | null>(null);
   const [reloads, setReloads] = useState(0);
+  /** The refund check is open for the selected order. */
+  const [refunding, setRefunding] = useState(false);
+  /** Was the food handed over? null until the cashier says. */
+  const [handedOver, setHandedOver] = useState<boolean | null>(null);
+  const [refundBusy, setRefundBusy] = useState(false);
+  const [refundError, setRefundError] = useState<string | null>(null);
+  /** What the last refund said to do: give back cash, MoMo, take the coupon. */
+  const [refunded, setRefunded] = useState<{ title: string; lines: string[] } | null>(null);
   const searchRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -90,12 +103,57 @@ export function C6History({ onBack }: { onBack(): void }) {
   const totals = day?.date === date ? day.totals : null;
   const pdf = couponOutput() === "pdf";
 
+  const isToday = date === today();
+
+  function pick(id: string | null) {
+    setSelectedId(id);
+    setPrinted(null);
+    setRefunding(false);
+    setHandedOver(null);
+    setRefundError(null);
+    setRefunded(null);
+  }
+
   function move(by: number) {
     if (shown.length === 0) return;
     const at = shown.findIndex((o) => o.id === selectedId);
     const next = at === -1 ? 0 : Math.min(shown.length - 1, Math.max(0, at + by));
-    setSelectedId(shown[next]!.id);
-    setPrinted(null);
+    pick(shown[next]!.id);
+  }
+
+  async function refund(o: CounterHistoryOrder) {
+    if (refundBusy || handedOver === null) return;
+    setRefundBusy(true);
+    setRefundError(null);
+    try {
+      const r = await api<{ receipt: RefundReceipt }>(`/counter/orders/${o.id}/refund`, {
+        method: "POST",
+        body: JSON.stringify({ restock: !handedOver }),
+      });
+      setRefunding(false);
+      setHandedOver(null);
+      setRefunded({
+        title: `Order #${o.ticket} refunded.`,
+        lines: [
+          ...refundLines(r.receipt),
+          ...(r.receipt.restocked ? ["The food is back on sale."] : []),
+          "Take back the coupon.",
+        ],
+      });
+      setReloads((n) => n + 1);
+    } catch (e) {
+      if (e instanceof ApiError && e.code === "already_refunded") {
+        setRefunding(false);
+        setReloads((n) => n + 1);
+        setRefundError(`Order #${o.ticket} was already refunded. Nothing more was given back.`);
+      } else if (e instanceof ApiError && e.code === "not_today") {
+        setRefundError("Only today's orders can be refunded.");
+      } else {
+        setRefundError("The refund didn't go through. Nothing was given back. Try again.");
+      }
+    } finally {
+      setRefundBusy(false);
+    }
   }
 
   function reprint(o: CounterHistoryOrder) {
@@ -106,7 +164,10 @@ export function C6History({ onBack }: { onBack(): void }) {
   }
 
   useKeys((e) => {
-    if (e.key === "Escape") {
+    if (e.key === "Escape" && refunding) {
+      e.preventDefault();
+      if (!refundBusy) setRefunding(false);
+    } else if (e.key === "Escape") {
       e.preventDefault();
       onBack();
     } else if (
@@ -118,7 +179,7 @@ export function C6History({ onBack }: { onBack(): void }) {
       move(e.key === "ArrowDown" ? 1 : -1);
     } else if (e.key === "F5") {
       e.preventDefault(); // never reload the page
-      if (selected) reprint(selected);
+      if (selected && selected.status !== "REFUNDED") reprint(selected);
     }
   });
 
@@ -140,7 +201,7 @@ export function C6History({ onBack }: { onBack(): void }) {
             onChange={(e) => {
               if (!e.target.value) return;
               setDate(e.target.value);
-              setSelectedId(null);
+              pick(null);
             }}
             className="h-11 rounded-button border-[1.5px] border-line-strong bg-surface px-3 text-body"
           />
@@ -175,12 +236,13 @@ export function C6History({ onBack }: { onBack(): void }) {
         </Button>
       </div>
 
-      <section aria-label="Totals" className="grid grid-cols-4 gap-3">
+      <section aria-label="Totals" className="grid grid-cols-5 gap-3">
         {[
           ["Orders paid", totals ? `${totals.orders} · ${formatGhs(totals.totalPesewas)}` : "…"],
           ["Meal Plan", totals ? formatGhs(totals.mealPlanPesewas) : "…"],
           ["Cash", totals ? formatGhs(totals.cashPesewas) : "…"],
           ["MoMo", totals ? formatGhs(totals.momoPesewas) : "…"],
+          ["Refunded", totals ? `${totals.refunds} · ${formatGhs(totals.refundedPesewas)}` : "…"],
         ].map(([label, value]) => (
           <div key={label} className="card flex flex-col">
             <span className="text-caption text-muted">
@@ -227,10 +289,7 @@ export function C6History({ onBack }: { onBack(): void }) {
                 {shown.map((o) => (
                   <tr
                     key={o.id}
-                    onClick={() => {
-                      setSelectedId(o.id);
-                      setPrinted(null);
-                    }}
+                    onClick={() => pick(o.id)}
                     className={`cursor-pointer border-b border-line last:border-0 ${
                       o.id === selectedId ? "bg-good-tint" : "hover:bg-app"
                     }`}
@@ -243,8 +302,7 @@ export function C6History({ onBack }: { onBack(): void }) {
                         aria-current={o.id === selectedId ? "true" : undefined}
                         onClick={(e) => {
                           e.stopPropagation();
-                          setSelectedId(o.id);
-                          setPrinted(null);
+                          pick(o.id);
                         }}
                       >
                         {o.ticket}
@@ -263,10 +321,21 @@ export function C6History({ onBack }: { onBack(): void }) {
                       )}
                     </td>
                     <td className="max-w-[260px] truncate px-3 py-2">{itemsSummary(o.items)}</td>
-                    <td className="px-3 py-2 text-right whitespace-nowrap">
+                    <td
+                      className={`px-3 py-2 text-right whitespace-nowrap ${
+                        o.status === "REFUNDED" ? "text-muted line-through" : ""
+                      }`}
+                    >
                       {formatGhs(o.totalPesewas)}
                     </td>
-                    <td className="px-3 py-2">{paymentLabel(o)}</td>
+                    <td className="px-3 py-2">
+                      {paymentLabel(o)}
+                      {o.status === "REFUNDED" && (
+                        <span className="ml-2">
+                          <Chip tone="info">Refunded</Chip>
+                        </span>
+                      )}
+                    </td>
                     <td className="px-3 py-2">{o.servedBy ?? "—"}</td>
                   </tr>
                 ))}
@@ -300,31 +369,160 @@ export function C6History({ onBack }: { onBack(): void }) {
                 )}
                 <dt className="text-muted">Served by</dt>
                 <dd>{selected.servedBy ?? "—"}</dd>
+                {selected.refundedAt && (
+                  <>
+                    <dt className="text-muted">Refunded</dt>
+                    <dd className="font-semibold">
+                      {clock(selected.refundedAt)} · by {selected.refundedBy ?? "—"}
+                    </dd>
+                  </>
+                )}
                 <dt className="text-muted">Order ID</dt>
                 <dd className="break-all">{selected.id}</dd>
               </dl>
-              <div className="self-center">
-                <Coupon
-                  receipt={receiptOf(selected)}
-                  counter={`Counter · ${selected.servedBy ?? ""}`}
-                />
-              </div>
-              <Button variant="secondary" onClick={() => reprint(selected)}>
-                {pdf ? "Download coupon again (F5)" : "Reprint coupon (F5)"}
-              </Button>
-              {printed && (
-                <p role="status" className="text-caption text-good">
-                  {printed}
+              {refunded && (
+                <div
+                  role="status"
+                  className="rounded-card border-[1.5px] border-good bg-good-tint p-3 text-caption"
+                >
+                  <p className="font-bold text-good">{refunded.title}</p>
+                  <ul className="list-disc pl-4">
+                    {refunded.lines.map((l) => (
+                      <li key={l}>{l}</li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+              {refundError && (
+                <p role="alert" className="text-caption font-semibold text-warn">
+                  {refundError}
                 </p>
+              )}
+              {selected.status === "REFUNDED" ? (
+                <p className="text-caption text-muted">
+                  The coupon of a refunded order is no longer valid, so it can't be printed again.
+                </p>
+              ) : (
+                <>
+                  <div className="self-center">
+                    <Coupon
+                      receipt={receiptOf(selected)}
+                      counter={`Counter · ${selected.servedBy ?? ""}`}
+                    />
+                  </div>
+                  <Button variant="secondary" onClick={() => reprint(selected)}>
+                    {pdf ? "Download coupon again (F5)" : "Reprint coupon (F5)"}
+                  </Button>
+                  {printed && (
+                    <p role="status" className="text-caption text-good">
+                      {printed}
+                    </p>
+                  )}
+                  {isToday && !refunding && (
+                    <Button
+                      variant="danger"
+                      onClick={() => {
+                        setRefunding(true);
+                        setRefunded(null);
+                        setRefundError(null);
+                      }}
+                    >
+                      Cancel and refund…
+                    </Button>
+                  )}
+                  {refunding && (
+                    <RefundCheck
+                      order={selected}
+                      handedOver={handedOver}
+                      onHandedOver={setHandedOver}
+                      busy={refundBusy}
+                      onKeep={() => setRefunding(false)}
+                      onRefund={() => refund(selected)}
+                    />
+                  )}
+                </>
               )}
             </>
           ) : (
             <p className="text-caption text-muted">
-              Pick an order (click it, or ↑ ↓) to see how it was paid and reprint its coupon.
+              Pick an order (click it, or ↑ ↓) to see how it was paid, reprint its coupon or refund
+              it.
             </p>
           )}
         </aside>
       </div>
     </main>
+  );
+}
+
+/**
+ * The check before a refund: what goes back and how, and whether the food was
+ * handed over (it goes back on sale only if not). Nothing is preselected, so
+ * the cashier has to answer; "Keep order" comes first and takes the focus.
+ */
+function RefundCheck({
+  order,
+  handedOver,
+  onHandedOver,
+  busy,
+  onKeep,
+  onRefund,
+}: {
+  order: CounterHistoryOrder;
+  handedOver: boolean | null;
+  onHandedOver(v: boolean): void;
+  busy: boolean;
+  onKeep(): void;
+  onRefund(): void;
+}) {
+  const who = order.student ? order.student.name : "the walk-up customer";
+  return (
+    <section
+      role="alertdialog"
+      aria-labelledby="refund-title"
+      aria-describedby="refund-body"
+      className="flex flex-col gap-3 rounded-card border-[1.5px] border-warn bg-warn-tint p-3"
+    >
+      <p id="refund-title" className="text-body font-bold text-warn">
+        Cancel order #{order.ticket} and refund {formatGhs(order.totalPesewas)} to {who}?
+      </p>
+      <ul id="refund-body" className="list-disc pl-4 text-caption">
+        {refundLines(order).map((l) => (
+          <li key={l}>{l}</li>
+        ))}
+        <li>Take back the coupon.</li>
+      </ul>
+      <fieldset className="flex flex-col gap-1">
+        <legend className="text-caption font-semibold">Was the food handed over?</legend>
+        {[
+          { v: false, label: "No: put it back on sale" },
+          { v: true, label: "Yes: don't put it back on sale" },
+        ].map(({ v, label }) => (
+          <label key={label} className="flex min-h-11 items-center gap-2 text-caption">
+            <input
+              type="radio"
+              name="handed-over"
+              className="size-5"
+              checked={handedOver === v}
+              onChange={() => onHandedOver(v)}
+            />
+            {label}
+          </label>
+        ))}
+      </fieldset>
+      <div className="flex flex-col gap-2">
+        <Button autoFocus variant="secondary" onClick={onKeep} disabled={busy}>
+          Keep order (Esc)
+        </Button>
+        <Button
+          variant="danger"
+          onClick={onRefund}
+          disabled={busy || handedOver === null}
+          aria-busy={busy}
+        >
+          {busy ? "Refunding…" : `Yes, refund ${formatGhs(order.totalPesewas)}`}
+        </Button>
+      </div>
+    </section>
   );
 }

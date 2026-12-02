@@ -154,6 +154,8 @@ describe("C6 · the counter's history", () => {
       mealPlanPesewas: 3200 + 1500,
       cashPesewas: 1500 + 1600,
       momoPesewas: 1600,
+      refunds: 0,
+      refundedPesewas: 0,
     });
   });
 

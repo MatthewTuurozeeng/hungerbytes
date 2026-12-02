@@ -55,6 +55,8 @@ const routes = (id: string): Route[] => [
   ["POST", `/counter/orders/${id}/charge`, "ben"],
   ["POST", `/counter/orders/${id}/printed`, "ben"],
   ["POST", `/counter/orders/${id}/reprint`, "ben"],
+  ["POST", `/counter/orders/${id}/cancel`, "ben"],
+  ["POST", `/counter/orders/${id}/refund`, "ben"],
   ["POST", "/counter/walkup", "ben"],
   ["POST", `/kitchen/stock/${id}`, "akos"],
   ["POST", "/kitchen/menu", "akos"],

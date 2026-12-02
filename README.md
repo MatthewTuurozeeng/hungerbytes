@@ -36,7 +36,7 @@ Students wait 10 to 20 minutes after paying at Hallmark, find wrong orders at co
 | Who | Screens | What they can do |
 |---|---|---|
 | Meal Plan student | S1–S9, S5b | Log in, see balance and today's menu, order only what they can afford and what is in stock, get a 5-digit PIN, edit or cancel, wait in a virtual queue, get a "come now" alert, look back at past orders |
-| Counter staff | C1–C6 | Type the PIN, check name and items, edit the order, charge the Meal Plan (topped up by cash or MoMo if short) or take it all by cash or MoMo, print the coupon, reprint, handle errors, take walk-up orders, see the day's paid orders |
+| Counter staff | C1–C6 | Type the PIN, check name and items, edit the order, charge the Meal Plan (topped up by cash or MoMo if short) or take it all by cash or MoMo, print the coupon, reprint, handle errors, take walk-up orders, see the day's paid orders, cancel an unpaid order or refund a paid one the same day |
 | Kitchen lead | K1 | See portions left, add a pan (+20 or a typed number), mark sold out, undo, add a dish with its photo |
 | Admin | A1 | Change queue and expiry settings, manage the menu and people's accounts, export the timing log |
 
@@ -202,6 +202,8 @@ There is no polling. Expiry is the only time-based event, and it uses Durable Ob
 
 CANCELLED and EXPIRED return the order's portions to stock. A WAITING order can also be charged (the student came early). `COLLECTED` exists for later use: nothing sets it yet.
 
+The counter can also cancel an open order for the student at the desk (C2 · Cancel order, the same as S5b), and **refund** a paid order the same day (C6 · Cancel and refund): `PAID → REFUNDED`. The Meal Plan part goes back on the Meal Plan; cash and MoMo are handed back by the counter. The cashier says whether the food was handed over: if not, its portions go back on sale. A refunded order's PIN and coupon stop working, it shows in C6 outside the day's takings, and the student can order again. Only today's orders: the Meal Plan is a daily amount.
+
 ---
 
 ## 7. Data model
@@ -218,11 +220,11 @@ CANCELLED and EXPIRED return the order's portions to stock. A WAITING order can 
 | `menu_items` | id, name, price_pesewas, active, sort, starting_portions, category (`main`, `side`, `drink`), description, image_version (0 = no photo: the app draws the dish) |
 | `menu_images` | item_id, content_type, data (base64 JPEG/PNG/WebP, at most 512 KB; the kitchen tablet shrinks photos to 640 × 640 first), updated_at. One photo per dish, stored in D1 itself (no file storage). The demo dishes' photos are in `server/seed/photos/<item id>.jpg` and loaded by the seed |
 | `daily_stock` | date, item_id, portions_left, sold_out |
-| `orders` | id, date, ticket, pin, user_id (nullable for walk-up), status, total_pesewas, confirmed_at, called_at, paid_at, cancelled_at, expired_at, payment_method, difference_pesewas, difference_method (cash/MoMo top-up when the balance was too low); `(date, pin)` and `(date, ticket)` **unique** |
+| `orders` | id, date, ticket, pin, user_id (nullable for walk-up), status, total_pesewas, confirmed_at, called_at, paid_at, cancelled_at, expired_at, refunded_at, payment_method, difference_pesewas, difference_method (cash/MoMo top-up when the balance was too low); `(date, pin)` and `(date, ticket)` **unique** |
 | `order_items` | order_id, item_id, qty (portions, 1–10 for Meal Plan orders; walk-ups up to 20), price_pesewas (for one portion) |
 | `settings` | key, value (`queueTriggerMinutes`, `callAtPeopleLeft`, `holdMinutes`, `holdAfterCallMinutes`, `defaultServiceSeconds`) |
 | `push_subscriptions` | user_id, endpoint, p256dh, auth, created_at |
-| `timing_log` | id, order_id, event (`pin_typed`, `found`, `charged`, `printed`, `reprinted`), at, counter_user_id |
+| `timing_log` | id, order_id, event (`pin_typed`, `found`, `charged`, `printed`, `reprinted`, `cancelled`, `refunded`), at, counter_user_id |
 
 **Money is stored as whole pesewas (integers)**, never floating point. GH₵ 15.00 = `1500`.
 
@@ -252,6 +254,8 @@ All routes are under `/api`. Requests and responses are validated with the Zod s
 | `PUT /counter/orders/:id/items` | counter | C2 · Edit order: the student at the desk adds or changes items or quantities; same body as `POST /orders`. Stock is taken and returned, the student's phone is updated, the balance is not checked (C2 takes any difference by cash/MoMo) |
 | `POST /counter/orders/:id/charge` | counter | Charge once (idempotent on order ID) + timing log; can remove items or take the difference by cash/MoMo (`payDifference`) when the balance is too low; `payAll` takes the whole order by cash/MoMo and leaves the Meal Plan alone |
 | `POST /counter/orders/:id/printed` · `POST /counter/orders/:id/reprint` | counter | Log the coupon print / a reprint |
+| `POST /counter/orders/:id/cancel` | counter | Cancel an unpaid order for the student at the desk; portions go back |
+| `POST /counter/orders/:id/refund` | counter | Refund a paid order of today (`{restock}`): Meal Plan part back on the Meal Plan, status `REFUNDED`; with `restock` the portions go back on sale |
 | `POST /counter/walkup` | counter | Walk-up order + payment method |
 | `GET /kitchen/stock` · `POST /kitchen/stock/:itemId` | kitchen | Read stock; add portions, take portions off (−1), set count, sold out, undo |
 | `POST /kitchen/menu` · `PUT /kitchen/menu/:itemId/photo` | kitchen | Add a dish or drink, on sale from today; upload a dish photo (the image as the body). A name another dish has, on or off, is refused (`409 name_taken`) here and on the admin's route |

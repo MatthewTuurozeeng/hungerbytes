@@ -55,7 +55,8 @@ export function goneError(e: unknown, pin: string): FindError | null {
  * charges; Esc goes back; F4 edits the order (the student wants to add or
  * change something). The Meal Plan pays unless the student pays it all by cash
  * (C) or mobile money (M); P goes back to the Meal Plan. If the balance is too low (fix 13), every item has
- * Remove, and the difference can be paid by cash or MoMo.
+ * Remove, and the difference can be paid by cash or MoMo. Cancel order, after
+ * a check, cancels it for a student who no longer wants it: nothing is charged.
  */
 export function C2Check({
   order,
@@ -63,6 +64,7 @@ export function C2Check({
   onEdit,
   onPaid,
   onGone,
+  onCancelled,
 }: {
   order: CounterOrder;
   onBack(): void;
@@ -71,6 +73,8 @@ export function C2Check({
   onPaid(receipt: ChargeReceipt): void;
   /** The order was paid, expired or cancelled meanwhile: back to C1 with this error. */
   onGone(error: FindError): void;
+  /** The counter cancelled it: back to C1, saying so. */
+  onCancelled(notice: FindError): void;
 }) {
   /** When C2 appeared; null until then, so an early Enter is ignored too. */
   const openedAt = useRef<number | null>(null);
@@ -85,6 +89,8 @@ export function C2Check({
   /** How the difference is paid when the Meal Plan pays but is short. */
   const [method, setMethod] = useState<"cash" | "momo" | null>(null);
   const [error, setError] = useState<string | null>(null);
+  /** "Cancel this order?" is showing; Enter does not charge while it is. */
+  const [cancelling, setCancelling] = useState(false);
 
   const kept = order.items.filter((i) => !removed.includes(i.itemId));
   const total = orderTotal(kept);
@@ -120,7 +126,37 @@ export function C2Check({
     }
   }
 
+  async function cancelOrder() {
+    if (busyRef.current) return;
+    busyRef.current = true;
+    setBusy(true);
+    setError(null);
+    try {
+      await api(`/counter/orders/${order.id}/cancel`, { method: "POST" });
+      onCancelled({
+        title: `Order #${order.ticket} cancelled`,
+        body: "Nothing was charged. The food is back on sale and the student's phone says so.",
+        tone: "good",
+      });
+    } catch (e) {
+      busyRef.current = false;
+      setBusy(false);
+      setCancelling(false);
+      const gone = goneError(e, order.pin);
+      if (gone) return onGone(gone);
+      setError("Couldn't cancel the order. Nothing has changed. Try again.");
+    }
+  }
+
   useKeys((e) => {
+    if (cancelling) {
+      // Only Esc (keep the order) here: Enter must not charge or cancel by accident.
+      if (e.key === "Escape" && !busyRef.current) {
+        e.preventDefault();
+        setCancelling(false);
+      } else if (e.key === "Enter") e.preventDefault();
+      return;
+    }
     if (e.key === "Escape" && !busyRef.current) {
       e.preventDefault();
       onBack();
@@ -263,23 +299,60 @@ export function C2Check({
       <p className="text-caption text-muted">Check the name with the student before charging.</p>
 
       <div className="flex-1" />
-      <div className="flex gap-3">
-        <Button variant="secondary" onClick={onBack} disabled={busy}>
-          Back (Esc)
-        </Button>
-        <Button variant="secondary" onClick={onEdit} disabled={busy}>
-          Edit order (F4)
-        </Button>
-        <Button className="flex-1" onClick={charge} disabled={!canCharge || busy} aria-busy={busy}>
-          {busy
-            ? "Charging…"
-            : payBy !== "meal_plan"
-              ? `Take ${formatGhs(total)} by ${payBy === "cash" ? "cash" : "mobile money"} and print coupon ↵`
-              : topUp
-                ? `Charge ${formatGhs(total - short)} + ${formatGhs(short)} by ${method === "momo" ? "MoMo" : method === "cash" ? "cash" : "…"} ↵`
-                : `Charge ${formatGhs(total)} and print coupon ↵`}
-        </Button>
-      </div>
+      {cancelling ? (
+        <section
+          role="alertdialog"
+          aria-labelledby="cancel-title"
+          aria-describedby="cancel-body"
+          className="flex flex-wrap items-center gap-3 rounded-card border-[1.5px] border-warn bg-warn-tint p-4"
+        >
+          <div className="flex-1">
+            <p id="cancel-title" className="text-body font-semibold text-warn">
+              Cancel order #{order.ticket} for {order.student.name}?
+            </p>
+            <p id="cancel-body" className="text-caption">
+              Nothing has been charged. The food goes back on sale. This can't be undone.
+            </p>
+          </div>
+          <Button
+            autoFocus
+            variant="secondary"
+            onClick={() => setCancelling(false)}
+            disabled={busy}
+          >
+            Keep order (Esc)
+          </Button>
+          <Button variant="danger" onClick={cancelOrder} disabled={busy} aria-busy={busy}>
+            {busy ? "Cancelling…" : "Yes, cancel order"}
+          </Button>
+        </section>
+      ) : (
+        <div className="flex gap-3">
+          <Button variant="secondary" onClick={onBack} disabled={busy}>
+            Back (Esc)
+          </Button>
+          <Button variant="secondary" onClick={onEdit} disabled={busy}>
+            Edit order (F4)
+          </Button>
+          <Button variant="danger" onClick={() => setCancelling(true)} disabled={busy}>
+            Cancel order
+          </Button>
+          <Button
+            className="flex-1"
+            onClick={charge}
+            disabled={!canCharge || busy}
+            aria-busy={busy}
+          >
+            {busy
+              ? "Charging…"
+              : payBy !== "meal_plan"
+                ? `Take ${formatGhs(total)} by ${payBy === "cash" ? "cash" : "mobile money"} and print coupon ↵`
+                : topUp
+                  ? `Charge ${formatGhs(total - short)} + ${formatGhs(short)} by ${method === "momo" ? "MoMo" : method === "cash" ? "cash" : "…"} ↵`
+                  : `Charge ${formatGhs(total)} and print coupon ↵`}
+          </Button>
+        </div>
+      )}
     </main>
   );
 }

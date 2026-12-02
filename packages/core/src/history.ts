@@ -17,6 +17,8 @@ export interface HistoryOrder {
   paidAt: IsoTime | null;
   cancelledAt: IsoTime | null;
   expiredAt: IsoTime | null;
+  /** Refunded at the counter (C6); the money went back the way it came. */
+  refundedAt: IsoTime | null;
   /** How it was paid; null until it is. */
   paymentMethod: PaymentMethod | null;
   /** Taken from the Meal Plan: the total, less any difference paid by cash or MoMo. */
@@ -29,6 +31,8 @@ export interface HistoryOrder {
 export interface CounterHistoryOrder extends HistoryOrder {
   student: { name: string; studentId: string | null } | null;
   servedBy: string | null;
+  /** Who refunded it, if it was. */
+  refundedBy: string | null;
 }
 
 /** What the counter took in on a day, by how it was paid. */
@@ -39,6 +43,9 @@ export interface HistoryTotals {
   /** Whole orders paid in cash (walk-ups and students'), and Meal Plan differences in cash. */
   cashPesewas: Pesewas;
   momoPesewas: Pesewas;
+  /** Refunded orders: not in the figures above. */
+  refunds: number;
+  refundedPesewas: Pesewas;
 }
 
 /** GET /counter/history: a day's paid orders, newest first, and its totals. */
@@ -103,7 +110,31 @@ export function paidWith(
   );
 }
 
-/** The day's takings by method. Only paid orders count. */
+/**
+ * What a refund gives back, line by line: the Meal Plan part goes back on the
+ * Meal Plan; cash and MoMo are handed back by the counter. Shown before the
+ * counter confirms (C6) and after.
+ */
+export function refundLines(
+  o: Pick<
+    HistoryOrder,
+    "paymentMethod" | "totalPesewas" | "mealPlanPesewas" | "differencePesewas" | "differenceMethod"
+  >,
+): string[] {
+  if (!o.paymentMethod) return [];
+  if (o.paymentMethod === "cash") return [`Give back ${formatGhs(o.totalPesewas)} in cash`];
+  if (o.paymentMethod === "momo") return [`Send back ${formatGhs(o.totalPesewas)} by MoMo`];
+  const lines = [`${formatGhs(o.mealPlanPesewas)} goes back on the Meal Plan`];
+  if (o.differenceMethod === "cash" && o.differencePesewas > 0) {
+    lines.push(`Give back ${formatGhs(o.differencePesewas)} in cash`);
+  }
+  if (o.differenceMethod === "momo" && o.differencePesewas > 0) {
+    lines.push(`Send back ${formatGhs(o.differencePesewas)} by MoMo`);
+  }
+  return lines;
+}
+
+/** The day's takings by method. Only paid orders count; refunds are counted apart. */
 export function historyTotals(orders: readonly HistoryOrder[]): HistoryTotals {
   const t: HistoryTotals = {
     orders: 0,
@@ -111,9 +142,16 @@ export function historyTotals(orders: readonly HistoryOrder[]): HistoryTotals {
     mealPlanPesewas: 0,
     cashPesewas: 0,
     momoPesewas: 0,
+    refunds: 0,
+    refundedPesewas: 0,
   };
   for (const o of orders) {
     if (!o.paymentMethod) continue;
+    if (o.status === "REFUNDED") {
+      t.refunds++;
+      t.refundedPesewas += o.totalPesewas;
+      continue;
+    }
     t.orders++;
     t.totalPesewas += o.totalPesewas;
     if (o.paymentMethod === "meal_plan") {

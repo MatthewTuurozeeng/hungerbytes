@@ -16,10 +16,12 @@ import {
 const MOVES: Record<OrderStatus, readonly OrderStatus[]> = {
   WAITING: ["CALLED", "PAID", "CANCELLED", "EXPIRED"],
   CALLED: ["PAID", "CANCELLED", "EXPIRED"],
-  PAID: ["COLLECTED"],
-  COLLECTED: [],
+  // The counter can refund a paid order the same day (C6).
+  PAID: ["COLLECTED", "REFUNDED"],
+  COLLECTED: ["REFUNDED"],
   CANCELLED: [],
   EXPIRED: [],
+  REFUNDED: [],
 };
 
 export function canMove(from: OrderStatus, to: OrderStatus): boolean {
