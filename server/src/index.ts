@@ -6,6 +6,7 @@ import {
   PHOTO_BODY_LIMIT,
   apiHeaders,
   limitBody,
+  rateLimit,
   sameOrigin,
 } from "./middleware/protect";
 import { requireRole } from "./middleware/requireRole";
@@ -37,6 +38,8 @@ app.use("*", async (c, next) => {
   return photo ? next() : limitBody(JSON_BODY_LIMIT)(c, next);
 });
 app.use("*", session());
+// After session(): a signed-in student is counted as themselves, not by address.
+app.use("*", rateLimit());
 
 // Every staff area is guarded as a whole, so a route added later under it
 // can never be reached by the wrong role, even if its own guard is forgotten.

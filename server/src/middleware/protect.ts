@@ -60,3 +60,38 @@ export const limitBody = (maxSize: number) =>
     maxSize,
     onError: (c) => c.json({ error: "too_large" }, 413),
   });
+
+/** How long a 429 asks to wait: the limits count per minute. */
+export const RETRY_AFTER_SEC = 60;
+
+/**
+ * Rate limits by role (README section 5), so a script can't use up the day's
+ * requests and stop the app for everyone. Must run after session().
+ *
+ * - Logins: per IP address (generous: campus Wi-Fi shares addresses).
+ * - Not signed in: per IP address.
+ * - Students: per person, about ten times the busiest real use.
+ * - Staff (counter, kitchen, admin): not limited. They are few and trusted, and
+ *   must never be stopped in the middle of lunch.
+ */
+export const rateLimit = () =>
+  createMiddleware<AppEnv>(async (c, next) => {
+    if (String(c.env.RATE_LIMIT) === "off") return next();
+    const user = c.get("user");
+    const ip = c.req.header("cf-connecting-ip") ?? "unknown";
+    const login = c.req.method === "POST" && c.req.path === "/api/auth/login";
+
+    let limiter: RateLimit | null = null;
+    let key = `ip:${ip}`;
+    if (login) limiter = c.env.LOGIN_LIMIT;
+    else if (!user) limiter = c.env.ANON_LIMIT;
+    else if (user.role === "student") [limiter, key] = [c.env.STUDENT_LIMIT, `user:${user.id}`];
+    if (!limiter) return next();
+
+    const { success } = await limiter.limit({ key });
+    if (!success) {
+      c.header("Retry-After", String(RETRY_AFTER_SEC));
+      return c.json({ error: "too_many_requests", retryAfterSec: RETRY_AFTER_SEC }, 429);
+    }
+    await next();
+  });

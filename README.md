@@ -152,7 +152,18 @@ hungerbytes/
 | 5. Server check | **The real protection.** Every staff endpoint runs `requireRole(...)`. Wrong role returns `403`, whatever the browser shows. | `middleware/requireRole.ts` |
 | 6. Own data only | Student endpoints read the user ID from the session, never from the URL or body. | all student routes |
 
-**Passwords:** hashed with PBKDF2 (SHA-256) through the Web Crypto API, with a salt per user; 5 wrong tries lock the account for 5 minutes. A new account gets a 6-character password (e.g. `Bam#47`), and its owner must choose their own (8 or more characters) at first login: until then every route but `/auth/*` refuses them.
+**Passwords:** hashed with PBKDF2 (SHA-256) through the Web Crypto API, with a salt per user; 5 wrong tries lock the account for 5 minutes.
+
+**Rate limits, by role** (`rateLimit()` in `server/src/middleware/protect.ts`, limits in `server/wrangler.jsonc`), so a script can't use up the day's free requests and stop the app for everyone. Counted by Cloudflare's Workers rate limiter, per minute:
+
+| Who | Counted by | Limit a minute |
+|---|---|---|
+| Logging in | IP address (campus Wi-Fi shares addresses, so it is generous) | 60 |
+| Anyone else not signed in | IP address | 300 |
+| Student | the student, never the address | 120 (about 10× the busiest real use) |
+| Counter, kitchen, admin | not limited: few, trusted, and never to be stopped mid-lunch | none |
+
+Over the limit, the answer is `429 too_many_requests` with `Retry-After: 60`, and every screen shows "Too many requests in a short time" with the wait counting down. The automated tests run with `RATE_LIMIT=off` (they log in far faster than people do); `server/test/rate-limit.test.ts` checks the limits themselves. A new account gets a 6-character password (e.g. `Bam#47`), and its owner must choose their own (8 or more characters) at first login: until then every route but `/auth/*` refuses them.
 
 **Forgotten passwords:** "Forgot your password?" on the login page tells students to see the admin in person or email the address in `client/src/lib/contact.ts`. The admin checks who is asking (their ID card, or that the email came from their Ashesi address), gives them a new one on A1 · People → **New password**, and they choose their own again.
 
@@ -430,7 +441,7 @@ npm run deploy
 - **Rush students:** the rush creates `rush01`…`rush40` in the database it runs against, each with GH₵ 50.00 and a new random password at the start of every run (so nobody else can sign in as them). It signs in as `admin` and `ben`: set `HB_STAFF_PASSWORD` to their password on the deployed app.
 - **Passwords:** the deployed app is on the internet and `demo1234` is written in this repository, so no account there may keep it. `npm run db:seed:remote -w server` uses `HB_DEMO_PASSWORD` (12+ characters) or makes one up and prints it once. To change passwords later: `npm run set-password -w server -- --remote` (every staff account) or `-- --remote ama ben` (those accounts); each gets a random password, printed once, and is signed out everywhere. Set `HB_NEW_PASSWORD` to choose it instead.
 - **Adding people:** an admin adds one person on A1 · People. For a whole list, copy `people/example.csv` to `people/roster.csv`, fill it in, and run `npm run people -- --remote people/roster.csv`. Each person gets a 6-character password (e.g. `Bam#47`) saved in `people/logins-…csv`: hand them out privately, then delete the file. `people/` is kept out of git, except the example. Running the import again only adds people who are missing.
-- **Security in place:** HttpOnly, SameSite=Lax session cookies (only a hash is stored); role checks on every API route; requests that change anything, and the live socket, must come from the app's own pages (Origin check); 32 KB request bodies (1 MB for photos); a 5-try lock per account; security headers on every page and API answer (Content-Security-Policy, no framing, nosniff, HSTS) from `client/public/_headers` and `server/src/middleware/protect.ts`. `server/test/security.test.ts`, `server/test/bad-input.test.ts` and `e2e/tests/security.spec.ts` check them.
+- **Security in place:** HttpOnly, SameSite=Lax session cookies (only a hash is stored); role checks on every API route; requests that change anything, and the live socket, must come from the app's own pages (Origin check); 32 KB request bodies (1 MB for photos); a 5-try lock per account; rate limits by role (staff not limited); security headers on every page and API answer (Content-Security-Policy, no framing, nosniff, HSTS) from `client/public/_headers` and `server/src/middleware/protect.ts`. `server/test/security.test.ts`, `server/test/bad-input.test.ts` and `e2e/tests/security.spec.ts` check them.
 - **Push keys:** keep the same VAPID pair for good; new keys stop every saved alert subscription. Without them the app still works and shows the in-app "come now" alert, but sends no push. `GET /api/admin/live` lists recent pushes and each push service's answer.
 
 **Counter desktop set-up for the demo:** create a Chrome shortcut that opens `/counter` in kiosk mode with silent printing (`--kiosk --kiosk-printing`, Windows). Print one coupon by hand first so Chrome remembers the paper size. On a Mac, use the normal print dialog; it costs one extra key press.

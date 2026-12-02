@@ -24,6 +24,19 @@
     "bindings": [{ "name": "HALLMARK", "class_name": "Hallmark" }],
   },
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Hallmark"] }],
+  // Rate limits by role (README section 5): per minute, counted by Cloudflare.
+  // Staff are not limited. The namespace IDs are any numbers unique in the account.
+  "ratelimits": [
+    // Logins, per IP address. Campus Wi-Fi shares addresses, so it is generous;
+    // each username also locks after 5 wrong passwords.
+    { "name": "LOGIN_LIMIT", "namespace_id": "3101", "simple": { "limit": 60, "period": 60 } },
+    // Anything else from someone not signed in, per IP address.
+    { "name": "ANON_LIMIT", "namespace_id": "3102", "simple": { "limit": 300, "period": 60 } },
+    // A signed-in student: about ten times the busiest real use.
+    { "name": "STUDENT_LIMIT", "namespace_id": "3103", "simple": { "limit": 120, "period": 60 } },
+  ],
+  // "off" only for the automated tests, which log in far faster than people do.
+  "vars": { "RATE_LIMIT": "on" },
   // Web Push (F10): VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY and VAPID_SUBJECT are secrets.
   // Local: `npm run vapid -w server` writes them to .dev.vars. See README section 12.
 }

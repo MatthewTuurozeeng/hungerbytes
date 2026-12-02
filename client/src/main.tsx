@@ -10,6 +10,7 @@ import { registerServiceWorker } from "./lib/serviceWorker";
 import { SessionProvider } from "./lib/session";
 import { AppRouter } from "./router";
 import { ErrorBoundary } from "./ui/ErrorBoundary";
+import { SlowDown } from "./ui/SlowDown";
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
@@ -17,6 +18,7 @@ createRoot(document.getElementById("root")!).render(
       <SessionProvider>
         <LiveProvider>
           <AppRouter />
+          <SlowDown />
         </LiveProvider>
       </SessionProvider>
     </ErrorBoundary>

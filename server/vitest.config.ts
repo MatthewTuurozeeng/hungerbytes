@@ -24,6 +24,8 @@ export default defineConfig(async () => {
             VAPID_PUBLIC_KEY: vapid.publicKey,
             VAPID_PRIVATE_KEY: vapid.privateKey,
             VAPID_SUBJECT: "https://hungerbytes.test",
+            // The tests log in far faster than people do; rate-limit.test.ts checks the limits.
+            RATE_LIMIT: "off",
           },
           // Every fetch to the internet goes to a fake push service instead.
           outboundService: pushSink,

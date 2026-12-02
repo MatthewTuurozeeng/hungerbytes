@@ -138,6 +138,9 @@ function messageFor(err: unknown): string {
     if (err.code === "account_off") {
       return "This account is turned off. The Staff at Hallmark can turn it back on.";
     }
+    if (err.code === "too_many_requests") {
+      return "Too many logins from this network just now. Wait a minute and try again.";
+    }
     if (err.code === "too_many_attempts") {
       const min = Math.max(1, Math.ceil(Number(err.body.retryAfterSec) / 60));
       return `Too many tries. Wait ${min} ${min === 1 ? "minute" : "minutes"} and try again.`;
