@@ -59,6 +59,7 @@ export async function resetToday() {
     `UPDATE menu_items SET active = 1, price_pesewas = ${byId((d) => d.pricePesewas)},
        starting_portions = ${byId((d) => d.startingPortions)}
        WHERE id IN (${DEMO_MENU.map((d) => `'${d.id}'`).join(", ")})`,
+    "DELETE FROM favourites",
     "DELETE FROM timing_log",
     "DELETE FROM meal_plan_charges",
     "DELETE FROM order_items",

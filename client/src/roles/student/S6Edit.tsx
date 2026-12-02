@@ -26,7 +26,7 @@ import { useStudent } from "./StudentContext";
  */
 export function S6Edit() {
   const navigate = useNavigate();
-  const { order, setOrder, balance } = useStudent();
+  const { order, setOrder, balance, isFavourite, toggleFavourite } = useStudent();
   const { menu } = useMenuToday();
   /** The edited order's lines; null until the student changes something. */
   const [draft, setDraft] = useState<OrderLine[] | null>(null);
@@ -168,6 +168,8 @@ export function S6Edit() {
               onLess={() => setQty(item.id, qtyOf(item.id) - 1)}
               onMore={() => canMore(item) && setQty(item.id, qtyOf(item.id) + 1)}
               canMore={canMore(item)}
+              favourite={isFavourite(item.id)}
+              onFavourite={() => toggleFavourite(item.id, item.name)}
             />
           );
         }}

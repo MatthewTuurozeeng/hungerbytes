@@ -1,10 +1,17 @@
-import { MAX_PER_ITEM, isOpen, type CurrentOrder, type OrderLine } from "@hungerbytes/core";
+import {
+  MAX_PER_ITEM,
+  isOpen,
+  type CurrentOrder,
+  type Favourite,
+  type OrderLine,
+} from "@hungerbytes/core";
 import {
   createContext,
   useCallback,
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
   type ReactNode,
 } from "react";
@@ -43,6 +50,13 @@ interface Student {
    * (F14), so S5 still shows the PIN. Its place in the queue may be out of date.
    */
   offline: boolean;
+  /** Favourite dishes, oldest first, on today's menu or not; null while loading. */
+  favourites: Favourite[] | null;
+  isFavourite(itemId: string): boolean;
+  /** Star or unstar a dish. Shown at once; put back if the server refuses. */
+  toggleFavourite(itemId: string, name: string): void;
+  /** Why the last star or unstar didn't save, if it didn't. */
+  favouriteError: string | null;
 }
 
 const CANCELLED_NOTICE = "Order cancelled. Nothing was charged.";
@@ -107,6 +121,10 @@ export function StudentProvider({ children }: { children: ReactNode }) {
   /** The "come now" alert in the open app, until the student closes it. */
   const [comeNow, setComeNow] = useState<{ pin: string; deadline: string } | null>(null);
   const navigate = useNavigate();
+  const [favourites, setFavourites] = useState<Favourite[] | null>(null);
+  const [favouriteError, setFavouriteError] = useState<string | null>(null);
+  /** Only the answer to the latest star or unstar counts: taps can overtake each other. */
+  const favouriteSeq = useRef(0);
 
   // Sound needs one tap on the page first (browser rule); set it up on the first tap.
   useEffect(() => {
@@ -172,6 +190,47 @@ export function StudentProvider({ children }: { children: ReactNode }) {
         setOrderState(null);
       });
   }, [userId, loadBalance]);
+
+  const loadFavourites = useCallback(
+    () =>
+      api<{ favourites: Favourite[] }>("/me/favourites")
+        .then((r) => setFavourites(r.favourites))
+        .catch(() => setFavourites((f) => f ?? [])),
+    [],
+  );
+  useEffect(() => {
+    void loadFavourites();
+  }, [loadFavourites]);
+
+  const toggleFavourite = useCallback(
+    (itemId: string, name: string) => {
+      const starring = !favourites?.some((f) => f.id === itemId);
+      const seq = ++favouriteSeq.current;
+      setFavouriteError(null);
+      setFavourites((f) =>
+        starring ? [...(f ?? []), { id: itemId, name }] : (f ?? []).filter((x) => x.id !== itemId),
+      );
+      api<{ favourites: Favourite[] }>(`/me/favourites/${encodeURIComponent(itemId)}`, {
+        method: starring ? "PUT" : "DELETE",
+      })
+        .then((r) => {
+          if (seq === favouriteSeq.current) setFavourites(r.favourites);
+        })
+        .catch((e: unknown) => {
+          setFavouriteError(
+            e instanceof ApiError && e.code === "too_many_favourites"
+              ? `You can keep up to ${String(e.body.max)} favourites. Unstar one first.`
+              : `Couldn't ${starring ? "save" : "remove"} ${name} ${starring ? "as a favourite" : "from your favourites"}. Try again.`,
+          );
+          void loadFavourites(); // back to what is saved
+        });
+    },
+    [favourites, loadFavourites],
+  );
+  const isFavourite = useCallback(
+    (itemId: string) => !!favourites?.some((f) => f.id === itemId),
+    [favourites],
+  );
 
   // Live position and status of the student's own order.
   useLive((m) => {
@@ -252,6 +311,10 @@ export function StudentProvider({ children }: { children: ReactNode }) {
       notice,
       orderCancelled,
       offline,
+      favourites,
+      isFavourite,
+      toggleFavourite,
+      favouriteError,
     }),
     [
       cart,
@@ -267,6 +330,10 @@ export function StudentProvider({ children }: { children: ReactNode }) {
       notice,
       orderCancelled,
       offline,
+      favourites,
+      isFavourite,
+      toggleFavourite,
+      favouriteError,
     ],
   );
   return (

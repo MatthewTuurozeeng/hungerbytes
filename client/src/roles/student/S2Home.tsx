@@ -1,4 +1,11 @@
-import { formatGhs, formatPin, isAvailable, isLow, type MenuToday } from "@hungerbytes/core";
+import {
+  formatGhs,
+  formatPin,
+  isAvailable,
+  isLow,
+  type Favourite,
+  type MenuToday,
+} from "@hungerbytes/core";
 import { Link, useNavigate } from "react-router";
 import { useMenuToday } from "../../lib/menu";
 import { useSession } from "../../lib/session";
@@ -18,13 +25,17 @@ function waitLine({ waitSec, queueTriggerMinutes, open }: MenuToday["counter"]):
 }
 
 /**
- * S2 · Home: balance, how busy the counter is, and today's menu with photos
- * and prices. "Start my order" at the bottom opens S3 to add dishes.
+ * S2 · Home: balance, how busy the counter is, the student's favourites (each
+ * saying whether it can be had today), and today's menu with photos and
+ * prices. "Start my order" at the bottom opens S3 to add dishes; "Order from
+ * favourites" opens it on the favourites.
  */
 export function S2Home() {
   const { user, logout } = useSession();
   const navigate = useNavigate();
-  const { balance, balanceFailed, order, notice } = useStudent();
+  // Dishes are starred on the menu (S3, S6), where the bar at the bottom can't cover the
+  // star; S2's rows stay view-only and the card below shows the favourites.
+  const { balance, balanceFailed, order, notice, favourites } = useStudent();
   const { menu, error, reload } = useMenuToday();
 
   // Same data as S3, with the photos; sold-out dishes are left off (fix 8).
@@ -81,6 +92,15 @@ export function S2Home() {
                 : "…"}
         </p>
       </section>
+
+      {menu && favourites && favourites.length > 0 && (
+        <FavouritesCard
+          favourites={favourites}
+          menu={menu}
+          canOrder={!order}
+          onOrder={() => navigate("/menu", { state: { show: "favourites" } })}
+        />
+      )}
 
       <section aria-labelledby="today-heading" className="flex flex-col gap-1">
         <h2 id="today-heading" className="pt-2 font-display text-screen font-bold">
@@ -145,5 +165,65 @@ export function S2Home() {
         Log out
       </Button>
     </main>
+  );
+}
+
+/**
+ * Your favourites at a glance: which can be had today, which are sold out, and
+ * which aren't on today's menu (turned off; they stay favourites). Tapping
+ * "Order from favourites" opens the menu on them.
+ */
+function FavouritesCard({
+  favourites,
+  menu,
+  canOrder,
+  onOrder,
+}: {
+  favourites: Favourite[];
+  menu: MenuToday;
+  canOrder: boolean;
+  onOrder(): void;
+}) {
+  const rows = favourites.map((f) => {
+    const item = menu.items.find((i) => i.id === f.id);
+    const status = !item
+      ? { text: "Not on today's menu", tone: "text-muted" }
+      : !isAvailable(item)
+        ? { text: "Sold out today", tone: "text-warn" }
+        : isLow(item)
+          ? { text: `${formatGhs(item.pricePesewas)} · only ${item.left} left`, tone: "text-warn" }
+          : { text: formatGhs(item.pricePesewas), tone: "text-muted" };
+    return { ...f, available: !!item && isAvailable(item), status };
+  });
+  const any = rows.some((r) => r.available);
+  return (
+    <section aria-labelledby="fav-heading" className="card flex flex-col gap-2">
+      <h2 id="fav-heading" className="font-display text-bar font-bold">
+        ★ Your favourites
+      </h2>
+      <ul className="flex flex-col" aria-label="Your favourites">
+        {rows.map((r) => (
+          <li
+            key={r.id}
+            className="flex min-h-9 items-center justify-between gap-3 border-b border-line py-1 last:border-0"
+          >
+            <span className={`truncate text-body ${r.available ? "font-semibold" : "text-muted"}`}>
+              {r.name}
+            </span>
+            <span className={`shrink-0 text-caption font-semibold ${r.status.tone}`}>
+              {r.status.text}
+            </span>
+          </li>
+        ))}
+      </ul>
+      {!any && (
+        <p className="text-caption text-muted">None of your favourites can be ordered right now.</p>
+      )}
+      {canOrder && any && (
+        <Button variant="secondary" full onClick={onOrder}>
+          Order from favourites
+        </Button>
+      )}
+    </section>
   );
 }

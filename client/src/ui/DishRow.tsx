@@ -10,7 +10,8 @@ import { FoodImage } from "./food/FoodImage";
  * "view" shows the dish with no action. "removed" is a dish taken out of an
  * order on S6, greyed with "Removed · Undo" (fix 6). "added" shows a − n +
  * stepper for the portions when `qty` is given (two balls of fufu, three
- * waters); − at 1 takes the dish out.
+ * waters); − at 1 takes the dish out. With `onFavourite`, a star keeps the
+ * dish in the student's favourites, whatever state it is in (sold out too).
  */
 type State = "view" | "add" | "added" | "remove" | "removed" | "soldout" | "unaffordable";
 
@@ -28,6 +29,8 @@ export function DishRow({
   onLess,
   onMore,
   canMore = true,
+  favourite,
+  onFavourite,
 }: {
   id: string;
   name: string;
@@ -45,6 +48,10 @@ export function DishRow({
   onMore?: () => void;
   /** False when none are left, the most per item is reached, or the balance can't cover one more. */
   canMore?: boolean;
+  /** A favourite of the student's: the star is filled. */
+  favourite?: boolean;
+  /** Star or unstar; no star without it. */
+  onFavourite?: () => void;
 }) {
   const soldOut = state === "soldout";
   const removed = state === "removed";
@@ -70,6 +77,7 @@ export function DishRow({
         {note && !soldOut && <p className="text-caption font-semibold text-warn">{note}</p>}
         {state === "unaffordable" && <p className="text-caption text-warn">Not enough balance</p>}
       </div>
+      {onFavourite && <FavouriteStar name={name} on={!!favourite} onToggle={onFavourite} />}
       {state === "add" && (
         <Button variant="primary" onClick={onAction}>
           Add
@@ -133,3 +141,35 @@ export function DishRow({
 
 const STEP =
   "grid size-11 place-items-center rounded-button border-[1.5px] border-good bg-good-tint text-bar font-bold text-good focus-visible:outline-2 focus-visible:outline-info disabled:opacity-40";
+
+/** ☆ / ★: keep a dish in the student's favourites. 44px to tap; says what it does either way. */
+export function FavouriteStar({
+  name,
+  on,
+  onToggle,
+}: {
+  name: string;
+  on: boolean;
+  onToggle(): void;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onToggle}
+      aria-pressed={on}
+      aria-label={`Favourite: ${name}`}
+      title={on ? "In your favourites" : "Add to favourites"}
+      className="-mx-1 grid size-11 shrink-0 place-items-center rounded-button text-ink focus-visible:outline-2 focus-visible:outline-info"
+    >
+      <svg viewBox="0 0 24 24" className="size-6" aria-hidden>
+        <path
+          d="M12 3.5l2.6 5.4 5.9.8-4.3 4.1 1 5.8L12 16.9l-5.2 2.7 1-5.8-4.3-4.1 5.9-.8z"
+          fill={on ? "currentColor" : "none"}
+          stroke="currentColor"
+          strokeWidth="1.8"
+          strokeLinejoin="round"
+        />
+      </svg>
+    </button>
+  );
+}

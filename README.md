@@ -228,6 +228,7 @@ The counter can also cancel an open order for the student at the desk (C2 · Can
 | `meal_plan_accounts` | user_id, balance_pesewas, balance_date. Every student has GH₵ 110.00 a day (`DAILY_MEAL_PLAN_PESEWAS` in core): the balance is what is left on `balance_date`, and on any later day it is the full amount again. Nothing is carried over |
 | `meal_plan_topups` | id, user_id, amount_pesewas, admin_user_id, created_at |
 | `meal_plan_charges` | id, user_id, order_id **unique**, amount_pesewas, created_at |
+| `favourites` | user_id, item_id, created_at; `(user_id, item_id)` **primary key**. Kept while a dish is turned off, so it comes back with the dish; at most 30 a student |
 | `menu_items` | id, name, price_pesewas, active, sort, starting_portions, category (`main`, `side`, `drink`), description, image_version (0 = no photo: the app draws the dish) |
 | `menu_images` | item_id, content_type, data (base64 JPEG/PNG/WebP, at most 512 KB; the kitchen tablet shrinks photos to 640 × 640 first), updated_at. One photo per dish, stored in D1 itself (no file storage). The demo dishes' photos are in `server/seed/photos/<item id>.jpg` and loaded by the seed |
 | `daily_stock` | date, item_id, portions_left, sold_out |
@@ -254,6 +255,7 @@ All routes are under `/api`. Requests and responses are validated with the Zod s
 | `POST /auth/password` | any, first login only | Replace the password they were handed. Until then every other route answers 403 `must_change_password` |
 | `GET /menu/today` | student, counter | Items, prices, portions left, sold out |
 | `GET /me/balance` | student | Today's balance |
+| `GET /me/favourites` · `PUT` / `DELETE /me/favourites/:itemId` | student | Favourite dishes (oldest first, on today's menu or not); star / unstar one, answering with the whole list |
 | `POST /orders` | student | Confirm an order, `{ items: [{ itemId, qty }] }`, each dish once with its portions → PIN, ticket, status, deadline. The older `{ itemIds }` (one portion each) is still read, for a phone running an earlier version of the app |
 | `GET /orders/current` | student | The student's open order |
 | `PATCH /orders/current` | student | Edit items and quantities, same body as `POST /orders` (same PIN and ticket) |
@@ -368,7 +370,7 @@ Code comments, tests and commits name features by these numbers. "fix 7" and the
 | F2 | Database and seed data | – | `server/test/seed.test.ts` |
 | F3 | Login, role-based access, first-login password, login help | S1, S1b | `f3-login`, `forgot-password` |
 | F4 | The Hallmark coordinator and live connection | all | `f4-live` |
-| F5 | Menu, search and sections, dish photos and kitchen stock | S2, S3, S6, K1 | `f5-stock`, `menu-search`, `menu-photos` |
+| F5 | Menu, search and sections, favourites, dish photos and kitchen stock | S2, S3, S6, K1 | `f5-stock`, `menu-search`, `favourites`, `menu-photos` |
 | F6 | Ordering: cart, quantities, review, PIN, takeout | S3, S4, S5 | `f6-ordering`, `quantities`, `takeout` |
 | F7 | Edit and cancel | S5b, S6 | `f7-edit-cancel` |
 | F8 | Counter: find, check, edit, charge, print | C1, C2, C3, C5 | `f8-counter` |

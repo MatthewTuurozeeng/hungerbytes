@@ -115,6 +115,19 @@ export interface MenuToday {
   };
 }
 
+/** The most dishes a student can keep as favourites. */
+export const MAX_FAVOURITES = 30;
+
+/**
+ * A student's favourite dish (GET /me/favourites), oldest first. Every dish
+ * they starred, on today's menu or not: one turned off stays a favourite and
+ * comes back with the dish.
+ */
+export interface Favourite {
+  id: ItemId;
+  name: string;
+}
+
 /** GET /kitchen/stock and POST /kitchen/stock/:itemId (K1). */
 export interface KitchenItem {
   id: ItemId;

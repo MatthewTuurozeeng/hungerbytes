@@ -191,6 +191,24 @@ export const orderItems = sqliteTable(
   (t) => [primaryKey({ columns: [t.orderId, t.itemId] })],
 );
 
+/**
+ * A student's favourite dishes, for quick access on S2, S3 and S6. Kept while a
+ * dish is turned off, so it comes back when the dish does.
+ */
+export const favourites = sqliteTable(
+  "favourites",
+  {
+    userId: text("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    itemId: text("item_id")
+      .notNull()
+      .references(() => menuItems.id, { onDelete: "cascade" }),
+    createdAt: text("created_at").notNull().default(now),
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.itemId] })],
+);
+
 /** Admin settings as key/value. Keys are the fields of core's `Settings`. */
 export const settings = sqliteTable("settings", {
   key: text("key").primaryKey(),

@@ -53,7 +53,7 @@ test("the Content-Security-Policy blocks nothing the app uses", async ({ browser
   await ama.page
     .getByRole("listitem")
     .filter({ hasText: "Jollof rice" })
-    .getByRole("button")
+    .getByRole("button", { name: "Add" })
     .click();
   await ama.page.getByRole("button", { name: /Review/ }).click();
   await ama.page.getByRole("button", { name: "Confirm order" }).click();

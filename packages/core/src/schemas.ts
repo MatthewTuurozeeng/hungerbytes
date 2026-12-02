@@ -47,6 +47,9 @@ export const OrderBody = z.union([
 ]);
 
 // Counter
+/** PUT/DELETE /me/favourites/:itemId. */
+export const ItemIdParam = z.object({ itemId });
+
 export const PinParam = z.object({
   pin: z
     .string()

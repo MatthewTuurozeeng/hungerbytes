@@ -9,7 +9,7 @@ import {
   type MenuTodayItem,
   type OrderLine,
 } from "@hungerbytes/core";
-import { useNavigate } from "react-router";
+import { useLocation, useNavigate } from "react-router";
 import { useMenuToday } from "../../lib/menu";
 import { BackLink, Button, Chip, DishRow } from "../../ui";
 import { MenuBrowser } from "./MenuBrowser";
@@ -22,11 +22,15 @@ const itemsLabel = (n: number) => `${n} item${n === 1 ? "" : "s"}`;
  * "Sold out" tag (fix 16). Add is disabled on dishes the balance cannot cover,
  * with "Not enough balance" under the price (fix 7). Once added, − n + sets
  * how many portions (up to what is left, MAX_PER_ITEM, and the balance).
- * Search and the section buttons (MenuBrowser) save scrolling.
+ * Search and the section buttons (MenuBrowser) save scrolling; ☆ keeps a dish
+ * in the student's favourites, and "★ Favourites" shows just those.
  */
 export function S3Menu() {
   const navigate = useNavigate();
-  const { cart, qtyOf, setQty, remove, balance, order } = useStudent();
+  const { cart, qtyOf, setQty, remove, balance, order, isFavourite, toggleFavourite } =
+    useStudent();
+  // S2's "Order from favourites" opens the menu on them.
+  const start = (useLocation().state as { show?: "favourites" } | null)?.show;
   const { menu, error, reload } = useMenuToday();
 
   const cartItems = cartLines(cart, menu?.items ?? []);
@@ -88,6 +92,7 @@ export function S3Menu() {
 
       <MenuBrowser
         items={menu?.items ?? []}
+        start={start}
         row={(item) => {
           const state = stateOf(item);
           return (
@@ -111,6 +116,8 @@ export function S3Menu() {
               onLess={() => setQty(item.id, qtyOf(item.id) - 1)}
               onMore={() => canMore(item) && setQty(item.id, qtyOf(item.id) + 1)}
               canMore={canMore(item)}
+              favourite={isFavourite(item.id)}
+              onFavourite={() => toggleFavourite(item.id, item.name)}
             />
           );
         }}

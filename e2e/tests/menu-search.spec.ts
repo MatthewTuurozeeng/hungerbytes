@@ -92,7 +92,7 @@ test.describe("Finding a dish on the menu", () => {
   test("a focused Add is never under the bar at the top", async ({ browser }) => {
     const ama = await signedInPage(browser, "ama");
     await ama.goto("/menu");
-    await dish(ama, "Takeaway container").getByRole("button").focus();
+    await dish(ama, "Takeaway container").getByRole("button", { name: "Add" }).focus();
     for (let i = 0; i < 12; i++) {
       await ama.keyboard.press("Shift+Tab");
       const covered = await ama.evaluate(() => {

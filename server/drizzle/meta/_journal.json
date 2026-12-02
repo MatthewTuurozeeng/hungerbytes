@@ -64,6 +64,13 @@
       "when": 1796213088154,
       "tag": "0008_refunds",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "6",
+      "when": 1796254589244,
+      "tag": "0009_favourites",
+      "breakpoints": true
     }
   ]
 }

@@ -5,8 +5,13 @@ import {
   type MenuTodayItem,
 } from "@hungerbytes/core";
 import { useId, useRef, useState, type ReactNode } from "react";
+import { FavouriteStar } from "../../ui";
 import { CATEGORY_LABEL } from "../../ui/food/FoodImage";
 import { MenuSections } from "./MenuSections";
+import { useStudent } from "./StudentContext";
+
+/** A section button: a part of the menu, or the student's favourites. */
+type Section = MenuCategory | "favourites";
 
 /**
  * The menu to order from (S3, S6): a search box and a button for each section,
@@ -14,26 +19,46 @@ import { MenuSections } from "./MenuSections";
  * looks through the whole menu, and picking a section ends the search, so a
  * dish is never hidden by a choice made earlier. Dishes keep their places as
  * stock changes, so nothing moves under a thumb.
+ *
+ * "★ Favourites" (once the student has starred a dish) shows just those: sold-out
+ * ones stay, marked sold out, and ones not on today's menu (turned off) are
+ * listed apart, still starred, so they come back when the kitchen puts them on.
  */
 export function MenuBrowser({
   items,
   row,
+  start,
 }: {
   items: MenuTodayItem[];
   row(item: MenuTodayItem): ReactNode;
+  /** Open on the favourites (from S2's "Order from favourites"). */
+  start?: "favourites";
 }) {
+  const { favourites, toggleFavourite, favouriteError } = useStudent();
   const [query, setQuery] = useState("");
-  const [picked, setPicked] = useState<MenuCategory | null>(null);
+  const [picked, setPicked] = useState<Section | null>(start ?? null);
   const top = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLInputElement>(null);
   const id = useId();
 
-  const sections = MENU_CATEGORIES.filter((c) => items.some((i) => i.category === c));
+  const favIds = new Set((favourites ?? []).map((f) => f.id));
+  const notToday = (favourites ?? []).filter((f) => !items.some((i) => i.id === f.id));
+  // Favourites stays a choice while it is picked, even after the last is unstarred.
+  const sections: Section[] = [
+    ...(favIds.size > 0 || picked === "favourites" ? (["favourites"] as const) : []),
+    ...MENU_CATEGORIES.filter((c) => items.some((i) => i.category === c)),
+  ];
   // A section whose last dish is taken off the menu is no longer a choice.
   const section = picked && sections.includes(picked) ? picked : null;
   const searching = query.trim() !== "";
   const { found, close } = searchDishes(items, query);
-  const shown = searching ? found : section ? items.filter((i) => i.category === section) : items;
+  const shown = searching
+    ? found
+    : section === "favourites"
+      ? items.filter((i) => favIds.has(i.id))
+      : section
+        ? items.filter((i) => i.category === section)
+        : items;
 
   /** The list is shorter now: start it from the top, not from halfway down the old one. */
   function backToTop() {
@@ -44,7 +69,7 @@ export function MenuBrowser({
     setPicked(null);
     backToTop();
   }
-  function pick(c: MenuCategory | null) {
+  function pick(c: Section | null) {
     setQuery("");
     setPicked(c);
     backToTop();
@@ -129,7 +154,7 @@ export function MenuBrowser({
                   on ? "border-ink bg-ink text-on-dark" : "border-line-strong bg-surface"
                 }`}
               >
-                {c ? CATEGORY_LABEL[c] : "All"}
+                {c === "favourites" ? "★ Favourites" : c ? CATEGORY_LABEL[c] : "All"}
               </button>
             );
           })}
@@ -154,7 +179,41 @@ export function MenuBrowser({
           Show the whole menu
         </button>
       )}
+      {favouriteError && (
+        <p role="alert" className="text-caption font-semibold text-warn">
+          {favouriteError}
+        </p>
+      )}
+      {!searching && section === "favourites" && favIds.size === 0 && (
+        <p className="card text-body">
+          No favourites yet. Tap ☆ on a dish to keep it here for next time.
+        </p>
+      )}
+      {!searching && section === "favourites" && favIds.size > 0 && shown.length === 0 && (
+        <p className="card text-body">None of your favourites is on today's menu.</p>
+      )}
       <MenuSections items={shown} row={row} />
+      {!searching && section === "favourites" && notToday.length > 0 && (
+        <section aria-labelledby="fav-off" className="flex flex-col gap-2">
+          <h2 id="fav-off" className="pt-2 font-display text-bar font-bold">
+            Not on today's menu
+          </h2>
+          <p className="text-caption text-muted">
+            Still in your favourites. They show here again when the kitchen puts them back on.
+          </p>
+          <ul className="flex flex-col gap-2" aria-label="Favourites not on today's menu">
+            {notToday.map((f) => (
+              <li
+                key={f.id}
+                className="flex min-h-11 items-center justify-between gap-3 rounded-card border-[1.5px] border-line bg-disabled px-3"
+              >
+                <span className="text-body text-muted">{f.name}</span>
+                <FavouriteStar name={f.name} on onToggle={() => toggleFavourite(f.id, f.name)} />
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
     </>
   );
 }

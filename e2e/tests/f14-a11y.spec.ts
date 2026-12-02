@@ -111,6 +111,21 @@ test.describe("F14 · accessibility", () => {
     await phoneScreen(page, "S1 error");
   });
 
+  test("student: favourites on S2 and S3, sold out and off the menu", async ({ browser }) => {
+    const api = await apiAs("ama");
+    for (const id of ["kenkey", "chicken", "egg"]) await api.put(`/api/me/favourites/${id}`);
+    await api.dispose();
+    sql("UPDATE daily_stock SET sold_out = 1 WHERE item_id = 'chicken'");
+    sql("UPDATE menu_items SET active = 0 WHERE id = 'egg'");
+    await reloadHallmark();
+    const ama = await signedInPage(browser, "ama");
+    await expect(ama.getByRole("region", { name: "★ Your favourites" })).toBeVisible();
+    await phoneScreen(ama, "S2 favourites");
+    await ama.getByRole("button", { name: "Order from favourites" }).click();
+    await expect(ama.getByRole("list", { name: "Favourites not on today's menu" })).toBeVisible();
+    await phoneScreen(ama, "S3 favourites");
+  });
+
   test("student: S2–S9, S5b and the come-now banner", async ({ browser }) => {
     addQueueFillers(4);
     sql("UPDATE settings SET value = '0' WHERE key = 'queueTriggerMinutes'");
@@ -122,7 +137,11 @@ test.describe("F14 · accessibility", () => {
     await phoneScreen(ama, "S2");
 
     await ama.goto("/menu");
-    await ama.getByRole("listitem").filter({ hasText: "Jollof rice" }).getByRole("button").click();
+    await ama
+      .getByRole("listitem")
+      .filter({ hasText: "Jollof rice" })
+      .getByRole("button", { name: "Add" })
+      .click();
     await expect(ama.getByText(/left$/).first()).toBeVisible();
     await phoneScreen(ama, "S3");
     await ama.getByRole("searchbox", { name: "Search the menu" }).fill("pizza");
