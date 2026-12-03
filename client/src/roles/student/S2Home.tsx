@@ -9,7 +9,7 @@ import {
 import { Link, useNavigate } from "react-router";
 import { useMenuToday } from "../../lib/menu";
 import { useSession } from "../../lib/session";
-import { Button, DishRow } from "../../ui";
+import { Button, DishRow, Notice } from "../../ui";
 import { MenuSections } from "./MenuSections";
 import { useStudent } from "./StudentContext";
 import { BrandName } from "../../ui/BrandName";
@@ -35,7 +35,7 @@ export function S2Home() {
   const navigate = useNavigate();
   // Dishes are starred on the menu (S3, S6), where the bar at the bottom can't cover the
   // star; S2's rows stay view-only and the card below shows the favourites.
-  const { balance, balanceFailed, order, notice, favourites } = useStudent();
+  const { balance, balanceFailed, order, notice, dismissNotice, favourites } = useStudent();
   const { menu, error, reload } = useMenuToday();
 
   // Same data as S3, with the photos; sold-out dishes are left off (fix 8).
@@ -59,14 +59,9 @@ export function S2Home() {
       <h1 className="font-display text-screen font-bold">Hi, {user?.displayName.split(" ")[0]}</h1>
       <p className="text-caption text-muted">Student ID and Meal Plan linked</p>
       {notice && (
-        <p
-          role="status"
-          className={`rounded-card p-3 text-body font-semibold ${
-            notice.tone === "warn" ? "bg-warn-tint text-warn" : "bg-good-tint text-good"
-          }`}
-        >
+        <Notice tone={notice.tone} onClose={dismissNotice}>
           {notice.text}
-        </p>
+        </Notice>
       )}
 
       <section className="card" aria-label="Meal Plan balance">

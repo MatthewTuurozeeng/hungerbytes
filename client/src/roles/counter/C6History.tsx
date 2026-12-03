@@ -15,7 +15,7 @@ import { ApiError, api } from "../../lib/api";
 import { dayLabel, itemsSummary } from "../../lib/history";
 import { useKeys } from "../../lib/keys";
 import { clock } from "../../lib/time";
-import { Button, Chip, StaffBar } from "../../ui";
+import { Button, Chip, CloseButton, StaffBar } from "../../ui";
 import { printCoupon } from "./C3Paid";
 import { Coupon } from "./Coupon";
 import { couponOutput } from "./couponPdf";
@@ -347,7 +347,14 @@ export function C6History({ onBack }: { onBack(): void }) {
         <aside aria-label="Order details" className="card sticky top-4 flex flex-col gap-3">
           {selected ? (
             <>
-              <h2 className="text-bar font-bold">Order #{selected.ticket}</h2>
+              <div className="flex items-center justify-between gap-2">
+                <h2 className="text-bar font-bold">Order #{selected.ticket}</h2>
+                <CloseButton
+                  label="Close order details"
+                  onClick={() => pick(null)}
+                  className="-my-2 -mr-2"
+                />
+              </div>
               <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-caption">
                 <dt className="text-muted">Ordered</dt>
                 <dd>{clock(selected.confirmedAt)}</dd>
@@ -383,14 +390,21 @@ export function C6History({ onBack }: { onBack(): void }) {
               {refunded && (
                 <div
                   role="status"
-                  className="rounded-card border-[1.5px] border-good bg-good-tint p-3 text-caption"
+                  className="flex items-start gap-1 rounded-card border-[1.5px] border-good bg-good-tint p-3 text-caption"
                 >
-                  <p className="font-bold text-good">{refunded.title}</p>
-                  <ul className="list-disc pl-4">
-                    {refunded.lines.map((l) => (
-                      <li key={l}>{l}</li>
-                    ))}
-                  </ul>
+                  <div className="flex-1">
+                    <p className="font-bold text-good">{refunded.title}</p>
+                    <ul className="list-disc pl-4">
+                      {refunded.lines.map((l) => (
+                        <li key={l}>{l}</li>
+                      ))}
+                    </ul>
+                  </div>
+                  <CloseButton
+                    label="Dismiss message"
+                    onClick={() => setRefunded(null)}
+                    className="-my-2 -mr-2"
+                  />
                 </div>
               )}
               {refundError && (

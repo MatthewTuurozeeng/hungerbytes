@@ -5,7 +5,7 @@ import {
   type MenuTodayItem,
 } from "@hungerbytes/core";
 import { useId, useRef, useState, type ReactNode } from "react";
-import { FavouriteStar } from "../../ui";
+import { FavouriteStar, Notice } from "../../ui";
 import { CATEGORY_LABEL } from "../../ui/food/FoodImage";
 import { MenuSections } from "./MenuSections";
 import { useStudent } from "./StudentContext";
@@ -34,7 +34,7 @@ export function MenuBrowser({
   /** Open on the favourites (from S2's "Order from favourites"). */
   start?: "favourites";
 }) {
-  const { favourites, toggleFavourite, favouriteError } = useStudent();
+  const { favourites, toggleFavourite, favouriteError, dismissFavouriteError } = useStudent();
   const [query, setQuery] = useState("");
   const [picked, setPicked] = useState<Section | null>(start ?? null);
   const top = useRef<HTMLDivElement>(null);
@@ -180,9 +180,9 @@ export function MenuBrowser({
         </button>
       )}
       {favouriteError && (
-        <p role="alert" className="text-caption font-semibold text-warn">
+        <Notice tone="warn" alert onClose={dismissFavouriteError}>
           {favouriteError}
-        </p>
+        </Notice>
       )}
       {!searching && section === "favourites" && favIds.size === 0 && (
         <p className="card text-body">

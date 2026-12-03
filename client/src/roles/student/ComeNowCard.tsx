@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { pushState, turnOnPush, type PushState } from "../../lib/push";
-import { Button } from "../../ui";
+import { Button, CloseButton } from "../../ui";
 
 const KEEP_OPEN =
   "Or keep this page open: we'll show a full-screen alert here when it's your turn.";
@@ -99,9 +99,12 @@ function AddToHomeScreen({ onClose }: { onClose(): void }) {
         onClick={(e) => e.stopPropagation()}
         className="flex w-full max-w-[430px] flex-col gap-4 rounded-t-[20px] bg-surface p-5 pb-8 motion-safe:animate-[sheet-up_200ms_ease-out]"
       >
-        <h2 id="a2hs-title" className="font-display text-screen font-bold">
-          Add HungerBytes to your Home Screen
-        </h2>
+        <div className="flex items-start justify-between gap-3">
+          <h2 id="a2hs-title" className="font-display text-screen font-bold">
+            Add HungerBytes to your Home Screen
+          </h2>
+          <CloseButton onClick={onClose} className="-mt-2 -mr-2" />
+        </div>
         <p className="text-body text-muted">
           iPhones only send alerts from apps on the Home Screen. It takes ten seconds:
         </p>

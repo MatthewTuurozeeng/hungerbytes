@@ -43,6 +43,8 @@ interface Student {
   setOrder(order: CurrentOrder | null): void;
   /** What just happened to the order, shown on S2: "Order cancelled. Nothing was charged." */
   notice: Notice | null;
+  /** × on the notice. */
+  dismissNotice(): void;
   /** The order was cancelled (here or in another tab): no open order, and say so. */
   orderCancelled(): void;
   /**
@@ -57,6 +59,7 @@ interface Student {
   toggleFavourite(itemId: string, name: string): void;
   /** Why the last star or unstar didn't save, if it didn't. */
   favouriteError: string | null;
+  dismissFavouriteError(): void;
 }
 
 const CANCELLED_NOTICE = "Order cancelled. Nothing was charged.";
@@ -227,6 +230,8 @@ export function StudentProvider({ children }: { children: ReactNode }) {
     },
     [favourites, loadFavourites],
   );
+  const dismissNotice = useCallback(() => setNotice(null), []);
+  const dismissFavouriteError = useCallback(() => setFavouriteError(null), []);
   const isFavourite = useCallback(
     (itemId: string) => !!favourites?.some((f) => f.id === itemId),
     [favourites],
@@ -309,12 +314,14 @@ export function StudentProvider({ children }: { children: ReactNode }) {
       order,
       setOrder,
       notice,
+      dismissNotice,
       orderCancelled,
       offline,
       favourites,
       isFavourite,
       toggleFavourite,
       favouriteError,
+      dismissFavouriteError,
     }),
     [
       cart,
@@ -328,12 +335,14 @@ export function StudentProvider({ children }: { children: ReactNode }) {
       order,
       setOrder,
       notice,
+      dismissNotice,
       orderCancelled,
       offline,
       favourites,
       isFavourite,
       toggleFavourite,
       favouriteError,
+      dismissFavouriteError,
     ],
   );
   return (

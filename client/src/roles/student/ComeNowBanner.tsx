@@ -1,7 +1,7 @@
 import { formatPin } from "@hungerbytes/core";
 import { useEffect, useRef } from "react";
 import { clock, minutesUntil } from "../../lib/time";
-import { Button } from "../../ui";
+import { Button, CloseButton } from "../../ui";
 
 /**
  * The full-screen "come now" alert in the open app (F10 fallback, and for
@@ -35,6 +35,7 @@ export function ComeNowBanner({
       aria-describedby="come-now-body"
       className="fixed inset-0 z-50 flex flex-col items-center justify-center gap-6 bg-good px-6 text-center text-on-dark"
     >
+      <CloseButton onDark onClick={onClose} className="absolute top-3 right-3" />
       <span
         className="grid size-20 place-items-center rounded-full bg-white/15 motion-safe:animate-pulse"
         aria-hidden

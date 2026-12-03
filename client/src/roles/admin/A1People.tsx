@@ -10,7 +10,7 @@ import {
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { ApiError, api } from "../../lib/api";
 import { useSession } from "../../lib/session";
-import { Button, Chip } from "../../ui";
+import { Button, Chip, Notice } from "../../ui";
 import { toPesewas } from "../kitchen/AddDish";
 
 const ROLE_LABEL: Record<Role, string> = {
@@ -133,14 +133,7 @@ export function A1People() {
           {error}
         </p>
       )}
-      {done && (
-        <p
-          role="status"
-          className="rounded-card bg-good-tint p-3 text-body font-semibold text-good"
-        >
-          {done}
-        </p>
-      )}
+      {done && <Notice onClose={() => setDone(null)}>{done}</Notice>}
 
       <label className="flex flex-col gap-1 text-caption font-semibold">
         Find a person

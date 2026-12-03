@@ -93,8 +93,8 @@ test.describe("F7 · edit and cancel", () => {
     await esi.getByRole("button", { name: "Cancel order" }).click();
     const sheet = esi.getByRole("dialog", { name: "Cancel this order?" });
     await expect(sheet).toContainText("Nothing has been charged");
-    await expect(sheet.getByRole("button", { name: "Keep my order" })).toBeFocused();
-    await sheet.getByRole("button", { name: "Keep my order" }).click();
+    await expect(sheet.getByRole("button", { name: "Keep my order", exact: true })).toBeFocused();
+    await sheet.getByRole("button", { name: "Keep my order", exact: true }).click();
     await expect(sheet).toBeHidden();
     expect(await k1("banku")).toBe(29);
 

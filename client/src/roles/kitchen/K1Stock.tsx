@@ -3,7 +3,7 @@ import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { ApiError, api } from "../../lib/api";
 import { useLive } from "../../lib/live";
 import { uploadPhoto } from "../../lib/photo";
-import { Button, Chip } from "../../ui";
+import { Button, Chip, CloseButton, Notice } from "../../ui";
 import { CATEGORY_LABEL } from "../../ui/food/FoodImage";
 import { PhotoButton } from "../../ui/food/PhotoButton";
 import { StaffBar } from "../../ui/StaffBar";
@@ -143,14 +143,7 @@ export function K1Stock() {
           </Button>
         )}
       </div>
-      {done && (
-        <p
-          role="status"
-          className="rounded-card bg-good-tint p-3 text-body font-semibold text-good"
-        >
-          {done}
-        </p>
-      )}
+      {done && <Notice onClose={() => setDone(null)}>{done}</Notice>}
       {adding && (
         <AddDish
           onCancel={() => setAdding(false)}
@@ -221,6 +214,12 @@ export function K1Stock() {
             >
               Undo
             </Button>
+            {/* Put away early, if it covers a dish; it goes by itself after a few seconds. */}
+            <CloseButton
+              label="Dismiss"
+              onClick={() => setLastChange(null)}
+              className="-my-2 -mr-2"
+            />
           </div>
         </div>
       )}

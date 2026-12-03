@@ -3,7 +3,7 @@ import { useRef, useState, type FormEvent } from "react";
 import { ApiError, api } from "../../lib/api";
 import { useKeys } from "../../lib/keys";
 import { clock } from "../../lib/time";
-import { Button } from "../../ui";
+import { Button, CloseButton } from "../../ui";
 import { StaffBar } from "../../ui/StaffBar";
 import { couponOutput, setCouponOutput, type CouponOutput } from "./couponPdf";
 
@@ -62,8 +62,17 @@ export function C1Find({
     } else if (e.key === "F6") {
       e.preventDefault();
       onHistory();
+    } else if (e.key === "Escape" && error && !searching) {
+      // Esc, like ×, puts the message away and leaves the PIN field ready.
+      e.preventDefault();
+      dismiss();
     }
   });
+
+  function dismiss() {
+    setError(null);
+    input.current?.focus();
+  }
 
   async function find(pin: string, typed: string | null) {
     if (busy) return;
@@ -130,14 +139,19 @@ export function C1Find({
         <div
           id="find-error"
           role={error.tone === "good" ? "status" : "alert"}
-          className={`rounded-card border-[1.5px] p-4 ${
+          className={`flex items-start gap-3 rounded-card border-[1.5px] p-4 ${
             error.tone === "good" ? "border-good bg-good-tint" : "border-warn bg-warn-tint"
           }`}
         >
-          <p className={`text-bar font-bold ${error.tone === "good" ? "text-good" : "text-warn"}`}>
-            {error.title}
-          </p>
-          <p className="text-body">{error.body}</p>
+          <div className="flex-1">
+            <p
+              className={`text-bar font-bold ${error.tone === "good" ? "text-good" : "text-warn"}`}
+            >
+              {error.title}
+            </p>
+            <p className="text-body">{error.body}</p>
+          </div>
+          <CloseButton label="Dismiss message (Esc)" onClick={dismiss} className="-my-2 -mr-2" />
         </div>
       )}
 

@@ -161,7 +161,7 @@ test.describe("F14 · accessibility", () => {
     await ama.getByRole("button", { name: "Cancel order" }).click();
     await expect(ama.getByRole("dialog", { name: "Cancel this order?" })).toBeVisible();
     await phoneScreen(ama, "S5b");
-    await ama.getByRole("button", { name: "Keep my order" }).click();
+    await ama.getByRole("button", { name: "Keep my order", exact: true }).click();
 
     await ama.getByRole("button", { name: "Edit order" }).click();
     await expect(ama).toHaveURL("/order/edit");

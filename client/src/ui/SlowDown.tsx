@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { TOO_MANY_EVENT } from "../lib/api";
+import { CloseButton } from "./CloseButton";
 
 /**
  * Shown on any screen when the server's rate limit says to slow down (429):
@@ -26,10 +27,13 @@ export function SlowDown() {
   return (
     <div
       role="alert"
-      className="fixed inset-x-3 top-3 z-50 mx-auto max-w-md rounded-card border-[1.5px] border-warn bg-warn-tint p-3 text-body shadow-lg"
+      className="fixed inset-x-3 top-3 z-50 mx-auto flex max-w-md items-start gap-2 rounded-card border-[1.5px] border-warn bg-warn-tint p-3 text-body shadow-lg"
     >
-      <p className="font-bold text-warn">Too many requests in a short time</p>
-      <p>Wait {left} s, then try again. Nothing you entered was lost.</p>
+      <div className="flex-1">
+        <p className="font-bold text-warn">Too many requests in a short time</p>
+        <p>Wait {left} s, then try again. Nothing you entered was lost.</p>
+      </div>
+      <CloseButton onClick={() => setLeft(0)} className="-my-2 -mr-2" />
     </div>
   );
 }

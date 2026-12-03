@@ -2,7 +2,7 @@ import { formatGhs, formatPin } from "@hungerbytes/core";
 import { useEffect, useState } from "react";
 import { Navigate, useNavigate } from "react-router";
 import { clock, minutesUntil } from "../../lib/time";
-import { BackLink, Button, Chip } from "../../ui";
+import { Button, Chip, CloseButton } from "../../ui";
 import { ComeNowCard } from "./ComeNowCard";
 import { S5bCancelSheet } from "./S5bCancelSheet";
 import { useStudent } from "./StudentContext";
@@ -10,7 +10,8 @@ import { useStudent } from "./StudentContext";
 /**
  * S5 · Order confirmed: the PIN, the items, "Charged to your Meal Plan at the
  * counter" (fix 9) and how long the food is held. Edit (S6) and Cancel (S5b)
- * until the order is paid. While waiting, the queue card opens S7.
+ * until the order is paid. While waiting, the queue card opens S7. × closes it
+ * back to home: the order stays, and "View my order" there brings it back.
  */
 export function S5Order() {
   const navigate = useNavigate();
@@ -34,13 +35,17 @@ export function S5Order() {
   return (
     <main className="screen-phone">
       <header className="flex items-center justify-between gap-3">
-        <div className="flex items-center gap-2">
-          <BackLink to="/" />
-          <h1 className="font-display text-screen font-bold">Order confirmed</h1>
-        </div>
-        <Chip tone="good">Food held ✓</Chip>
+        <h1 className="font-display text-screen font-bold">Order confirmed</h1>
+        <CloseButton
+          label="Close, back to home. Your order stays."
+          onClick={() => navigate("/")}
+          className="-mr-2"
+        />
       </header>
-      <p className="text-caption text-muted">Show this PIN at the Hallmark counter</p>
+      <p className="flex flex-wrap items-center justify-between gap-2 text-caption text-muted">
+        Show this PIN at the Hallmark counter
+        <Chip tone="good">Food held ✓</Chip>
+      </p>
       {offline && (
         <p role="status" className="rounded-card bg-warn-tint p-3 text-body text-warn">
           <strong>No connection.</strong> This is your order as saved on this phone. The PIN still

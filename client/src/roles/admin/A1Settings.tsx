@@ -1,7 +1,7 @@
 import { SettingsBody, type Settings } from "@hungerbytes/core";
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { api } from "../../lib/api";
-import { Button } from "../../ui";
+import { Button, Notice } from "../../ui";
 
 type Field = keyof Settings;
 type Draft = Record<Field, string>;
@@ -130,9 +130,9 @@ export function A1Settings() {
             </p>
           )}
           {done && !changed && (
-            <p role="status" className="text-body font-semibold text-good">
+            <Notice onClose={() => setDone(false)}>
               Saved. The new settings are in force now.
-            </p>
+            </Notice>
           )}
           <div className="flex gap-3">
             <Button type="submit" disabled={!changed || busy} aria-busy={busy}>

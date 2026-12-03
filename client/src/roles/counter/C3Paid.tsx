@@ -2,7 +2,7 @@ import { formatGhs, type ChargeReceipt } from "@hungerbytes/core";
 import { useEffect, useRef, useState } from "react";
 import { api } from "../../lib/api";
 import { useKeys } from "../../lib/keys";
-import { Button, Chip } from "../../ui";
+import { Button, Chip, CloseButton } from "../../ui";
 import { ENTER_GRACE_MS } from "./C2Check";
 import { Coupon } from "./Coupon";
 import { couponOutput, downloadCouponPdf } from "./couponPdf";
@@ -20,7 +20,7 @@ export function printCoupon(receipt: ChargeReceipt, counter: string, event: "pri
 /**
  * C3 · Paid, coupon printed. Prints once on arrival. F5 reprints (and is kept
  * from reloading the page); Enter goes to the next order, after the same
- * one-second pause as C2 (fix 4).
+ * one-second pause as C2 (fix 4). × closes it, the same as Next order.
  */
 export function C3Paid({
   receipt,
@@ -72,7 +72,10 @@ export function C3Paid({
     <main className="screen-desk">
       <header className="bar">
         <h1 className="font-display text-bar font-bold">Order #{receipt.ticket}</h1>
-        <Chip tone="good">Paid ✓</Chip>
+        <span className="flex items-center gap-3">
+          <Chip tone="good">Paid ✓</Chip>
+          <CloseButton label="Close, next order (Enter)" onClick={onNext} className="-my-2" />
+        </span>
       </header>
 
       <div className="flex items-start justify-between gap-6">

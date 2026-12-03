@@ -3,7 +3,7 @@ import { useCallback, useEffect, useState } from "react";
 import { api } from "../../lib/api";
 import { useLive } from "../../lib/live";
 import { uploadPhoto } from "../../lib/photo";
-import { Button, Chip } from "../../ui";
+import { Button, Chip, Notice } from "../../ui";
 import { CATEGORY_LABEL } from "../../ui/food/FoodImage";
 import { PhotoButton } from "../../ui/food/PhotoButton";
 import { AddDish, toPesewas } from "../kitchen/AddDish";
@@ -104,14 +104,7 @@ export function A1Menu() {
           {error}
         </p>
       )}
-      {done && (
-        <p
-          role="status"
-          className="rounded-card bg-good-tint p-3 text-body font-semibold text-good"
-        >
-          {done}
-        </p>
-      )}
+      {done && <Notice onClose={() => setDone(null)}>{done}</Notice>}
       {!items && !error && <p className="text-muted">Loading…</p>}
 
       {MENU_CATEGORIES.map((category) => {
