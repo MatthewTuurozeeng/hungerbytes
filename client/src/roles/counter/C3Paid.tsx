@@ -78,7 +78,7 @@ export function C3Paid({
         </span>
       </header>
 
-      <div className="flex items-start justify-between gap-6">
+      <div className="flex flex-col gap-6 lg:flex-row lg:items-start lg:justify-between">
         <div className="flex flex-col gap-3">
           <p className="font-display text-number font-bold text-good" role="status">
             {paidAll
@@ -102,14 +102,16 @@ export function C3Paid({
               ? "Demo: no printer is used. Press F5 to download the coupon again."
               : "If the coupon didn't come out, check the printer and press F5 to reprint."}
           </p>
-          <div className="flex gap-3">
+          <div className="grid grid-cols-1 gap-3 sm:flex">
             <Button onClick={onNext}>Next order ↵</Button>
             <Button variant="secondary" onClick={reprint}>
               {pdf ? "Download coupon again (F5)" : "Reprint coupon (F5)"}
             </Button>
           </div>
         </div>
-        <Coupon receipt={receipt} counter={counter} />
+        <div className="self-center lg:self-start">
+          <Coupon receipt={receipt} counter={counter} />
+        </div>
       </div>
     </main>
   );

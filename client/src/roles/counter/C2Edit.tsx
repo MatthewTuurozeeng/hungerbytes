@@ -16,6 +16,7 @@ import { CATEGORY_LABEL } from "../../ui/food/FoodImage";
 import type { FindError } from "./C1Find";
 import { goneError } from "./C2Check";
 import { DishTile } from "./DishTile";
+import { JumpToSummary } from "./JumpToSummary";
 
 /** Number keys 1–6 add a portion of one of the first six dishes, as on C4. */
 const SHORTCUTS = 6;
@@ -51,6 +52,8 @@ export function C2Edit({
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const busyRef = useRef(false);
+  /** The order and its button, for the phone's jump bar. */
+  const summary = useRef<HTMLElement>(null);
 
   const dishes = menu
     ? MENU_CATEGORIES.flatMap((c) => menu.items.filter((i) => i.category === c))
@@ -148,7 +151,7 @@ export function C2Edit({
         <Chip tone="info">{order.student.name}</Chip>
       </header>
 
-      <div className="grid flex-1 grid-cols-[1fr_380px] items-start gap-5">
+      <div className="grid flex-1 grid-cols-1 items-start gap-5 lg:grid-cols-[1fr_380px]">
         <section aria-label="Dishes" className="flex flex-col gap-4">
           {menuError && (
             <p role="alert" className="text-body text-warn">
@@ -190,7 +193,12 @@ export function C2Edit({
           })}
         </section>
 
-        <aside className="card sticky top-4 flex flex-col gap-3" aria-label="Order">
+        <aside
+          ref={summary}
+          tabIndex={-1}
+          className="card flex scroll-mt-4 flex-col gap-3 focus:outline-none lg:sticky lg:top-4"
+          aria-label="Order"
+        >
           <h2 className="text-bar font-bold">Order</h2>
           {rows.length === 0 ? (
             <p className="text-caption text-warn">
@@ -213,14 +221,14 @@ export function C2Edit({
                   <button
                     onClick={() => less(r.itemId)}
                     aria-label={`One less ${r.name}`}
-                    className="grid size-8 place-items-center rounded-button border-[1.5px] border-line-strong font-bold focus-visible:outline-2 focus-visible:outline-info"
+                    className="grid size-11 shrink-0 place-items-center rounded-button border-[1.5px] lg:size-8 border-line-strong font-bold focus-visible:outline-2 focus-visible:outline-info"
                   >
                     −
                   </button>
                   <button
                     onClick={() => takeOff(r.itemId)}
                     aria-label={`Take off ${r.name}`}
-                    className="grid size-8 place-items-center rounded-button border-[1.5px] border-warn font-bold text-warn focus-visible:outline-2 focus-visible:outline-info"
+                    className="grid size-11 shrink-0 place-items-center rounded-button border-[1.5px] lg:size-8 border-warn font-bold text-warn focus-visible:outline-2 focus-visible:outline-info"
                   >
                     ×
                   </button>
@@ -245,7 +253,7 @@ export function C2Edit({
             </p>
           )}
           <p className="text-caption text-muted">
-            Click a dish or press 1–{SHORTCUTS} to add a portion. Nothing is charged yet.
+            Tap a dish (or press 1–{SHORTCUTS}) to add a portion. Nothing is charged yet.
           </p>
           <div className="flex gap-3">
             <Button variant="secondary" onClick={onCancel} disabled={busy}>
@@ -262,6 +270,12 @@ export function C2Edit({
           </div>
         </aside>
       </div>
+      <JumpToSummary
+        portions={rows.reduce((n, r) => n + r.qty, 0)}
+        totalPesewas={total}
+        label="Save"
+        target={summary}
+      />
     </main>
   );
 }

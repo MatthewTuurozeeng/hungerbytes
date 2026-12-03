@@ -186,7 +186,7 @@ export function C2Check({
         <Chip tone="good">Found ✓</Chip>
       </header>
 
-      <div className="grid grid-cols-2 gap-3">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         <section className="card" aria-label="Student">
           <p className="text-caption text-muted">Student</p>
           <p className="text-bar font-semibold">
@@ -327,18 +327,34 @@ export function C2Check({
           </Button>
         </section>
       ) : (
-        <div className="flex gap-3">
-          <Button variant="secondary" onClick={onBack} disabled={busy}>
+        // On a phone the charge button comes first, full width; the others share the row below.
+        <div className="flex flex-wrap gap-3">
+          <Button
+            variant="secondary"
+            onClick={onBack}
+            disabled={busy}
+            className="flex-1 sm:flex-none"
+          >
             Back (Esc)
           </Button>
-          <Button variant="secondary" onClick={onEdit} disabled={busy}>
+          <Button
+            variant="secondary"
+            onClick={onEdit}
+            disabled={busy}
+            className="flex-1 sm:flex-none"
+          >
             Edit order (F4)
           </Button>
-          <Button variant="danger" onClick={() => setCancelling(true)} disabled={busy}>
+          <Button
+            variant="danger"
+            onClick={() => setCancelling(true)}
+            disabled={busy}
+            className="flex-1 sm:flex-none"
+          >
             Cancel order
           </Button>
           <Button
-            className="flex-1"
+            className="order-first basis-full sm:order-none sm:basis-0 sm:flex-1"
             onClick={charge}
             disabled={!canCharge || busy}
             aria-busy={busy}

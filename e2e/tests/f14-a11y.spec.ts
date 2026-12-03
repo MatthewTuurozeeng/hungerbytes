@@ -193,6 +193,62 @@ test.describe("F14 · accessibility", () => {
     await phoneScreen(ama, "S9");
   });
 
+  test("counter on a phone: every screen fits, and its buttons are there to tap", async ({
+    browser,
+  }) => {
+    const order = await orderAs("esi", ["jollof", "chicken"]);
+    const ben = await signedInPage(browser, "ben", {
+      viewport: { width: 390, height: 844 },
+      isMobile: true,
+      hasTouch: true,
+    });
+    await ben.evaluate(() => localStorage.setItem("hb_coupon_output", "pdf"));
+    /** Nothing wider than the phone: no button pushed off the right edge. */
+    const fits = async (screen: string) => {
+      const over = await ben.evaluate(
+        () => document.documentElement.scrollWidth - window.innerWidth,
+      );
+      expect.soft(over, `${screen} is ${over}px wider than the phone`).toBeLessThanOrEqual(0);
+      await phoneScreen(ben, `${screen} (phone)`);
+    };
+
+    await fits("C1");
+    await ben.getByLabel("Enter the student's order PIN").fill(order.pin);
+    await ben.getByRole("button", { name: "Find order ↵" }).click();
+    await expect(ben.getByRole("button", { name: /Charge GH₵ 30\.00/ })).toBeInViewport();
+    await fits("C2");
+
+    await ben.getByRole("button", { name: "Edit order (F4)" }).click();
+    await ben.getByRole("button", { name: /Fried rice/ }).click();
+    // A long menu pushes the order below: the bar at the bottom goes to it.
+    await ben.getByRole("button", { name: "3 items · GH₵ 45.00 · Save ↓" }).click();
+    await expect(ben.getByRole("button", { name: "Save changes ↵" })).toBeInViewport();
+    await fits("C2 edit");
+    await ben.getByRole("button", { name: "Save changes ↵" }).click();
+
+    const download = ben.waitForEvent("download");
+    await ben.getByRole("button", { name: /Charge GH₵ 45\.00/ }).click();
+    await download;
+    await fits("C3");
+    await ben.getByRole("button", { name: "Next order ↵" }).click();
+
+    await ben.getByRole("button", { name: "Walk-up order (F2)" }).click();
+    await ben.getByRole("button", { name: /Coca-Cola/ }).click();
+    await ben.getByRole("button", { name: "1 item · GH₵ 8.00 · Charge ↓" }).click();
+    await expect(ben.getByRole("button", { name: /Charge GH₵ 8\.00 by cash/ })).toBeInViewport();
+    await fits("C4");
+    await ben.getByRole("button", { name: "Back (Esc)" }).click();
+
+    await ben.getByRole("button", { name: "History (F6)" }).click();
+    await ben
+      .getByRole("button", { name: /^Order #/ })
+      .first()
+      .click();
+    // Picking an order on a phone goes to its details, under the list.
+    await expect(ben.getByRole("button", { name: "Close order details" })).toBeInViewport();
+    await fits("C6");
+  });
+
   test("counter: C1, C2, C3, C4, C5 and C6", async ({ browser }) => {
     const order = await orderAs("ama", ["jollof"]);
     const ben = await desk(browser, "ben");

@@ -74,6 +74,14 @@ export function C6History({ onBack }: { onBack(): void }) {
   /** What the last refund said to do: give back cash, MoMo, take the coupon. */
   const [refunded, setRefunded] = useState<{ title: string; lines: string[] } | null>(null);
   const searchRef = useRef<HTMLInputElement>(null);
+  const details = useRef<HTMLElement>(null);
+  const list = useRef<HTMLElement>(null);
+  /** On a phone the details are under the list: go to them when an order is picked. */
+  useEffect(() => {
+    if (selectedId && !window.matchMedia("(min-width: 1024px)").matches) {
+      details.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+    }
+  }, [selectedId]);
 
   useEffect(() => {
     let live = true;
@@ -228,7 +236,7 @@ export function C6History({ onBack }: { onBack(): void }) {
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder="Name, student ID or ticket"
-            className="h-11 min-w-[220px] rounded-button border-[1.5px] border-line-strong bg-surface px-3 text-body"
+            className="h-11 min-w-0 rounded-button sm:min-w-[220px] border-[1.5px] border-line-strong bg-surface px-3 text-body"
           />
         </label>
         <Button variant="secondary" onClick={() => setReloads((n) => n + 1)}>
@@ -236,7 +244,7 @@ export function C6History({ onBack }: { onBack(): void }) {
         </Button>
       </div>
 
-      <section aria-label="Totals" className="grid grid-cols-5 gap-3">
+      <section aria-label="Totals" className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
         {[
           ["Orders paid", totals ? `${totals.orders} · ${formatGhs(totals.totalPesewas)}` : "…"],
           ["Meal Plan", totals ? formatGhs(totals.mealPlanPesewas) : "…"],
@@ -262,8 +270,12 @@ export function C6History({ onBack }: { onBack(): void }) {
         </p>
       )}
 
-      <div className="grid flex-1 grid-cols-[1fr_300px] items-start gap-5">
-        <section aria-label="Paid orders" className="card overflow-x-auto p-0">
+      <div className="grid flex-1 grid-cols-1 items-start gap-5 lg:grid-cols-[1fr_300px]">
+        <section
+          ref={list}
+          aria-label="Paid orders"
+          className="card scroll-mt-4 overflow-x-auto p-0"
+        >
           {!day && !error ? (
             <p className="p-4 text-muted">Loading…</p>
           ) : shown.length === 0 ? (
@@ -279,10 +291,12 @@ export function C6History({ onBack }: { onBack(): void }) {
                   <th className="px-3 py-2 font-semibold">Paid</th>
                   <th className="px-3 py-2 font-semibold">#</th>
                   <th className="px-3 py-2 font-semibold">Student</th>
-                  <th className="px-3 py-2 font-semibold">Items</th>
+                  <th className="hidden px-3 py-2 font-semibold md:table-cell">Items</th>
                   <th className="px-3 py-2 text-right font-semibold">Total</th>
-                  <th className="px-3 py-2 font-semibold">Paid with</th>
-                  <th className="px-3 py-2 font-semibold whitespace-nowrap">Served by</th>
+                  <th className="hidden px-3 py-2 font-semibold sm:table-cell">Paid with</th>
+                  <th className="hidden px-3 py-2 font-semibold whitespace-nowrap lg:table-cell">
+                    Served by
+                  </th>
                 </tr>
               </thead>
               <tbody>
@@ -297,7 +311,7 @@ export function C6History({ onBack }: { onBack(): void }) {
                     <td className="px-3 py-2 whitespace-nowrap">{o.paidAt && clock(o.paidAt)}</td>
                     <td className="px-3 py-2">
                       <button
-                        className="font-semibold underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-info"
+                        className="-my-2 inline-flex min-h-11 min-w-11 items-center font-semibold underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-info lg:min-h-0 lg:min-w-0"
                         aria-label={`Order #${o.ticket}`}
                         aria-current={o.id === selectedId ? "true" : undefined}
                         onClick={(e) => {
@@ -320,7 +334,9 @@ export function C6History({ onBack }: { onBack(): void }) {
                         <span className="text-muted">Walk-up</span>
                       )}
                     </td>
-                    <td className="max-w-[260px] truncate px-3 py-2">{itemsSummary(o.items)}</td>
+                    <td className="hidden max-w-[260px] truncate px-3 py-2 md:table-cell">
+                      {itemsSummary(o.items)}
+                    </td>
                     <td
                       className={`px-3 py-2 text-right whitespace-nowrap ${
                         o.status === "REFUNDED" ? "text-muted line-through" : ""
@@ -328,7 +344,7 @@ export function C6History({ onBack }: { onBack(): void }) {
                     >
                       {formatGhs(o.totalPesewas)}
                     </td>
-                    <td className="px-3 py-2">
+                    <td className="hidden px-3 py-2 sm:table-cell">
                       {paymentLabel(o)}
                       {o.status === "REFUNDED" && (
                         <span className="ml-2">
@@ -336,7 +352,7 @@ export function C6History({ onBack }: { onBack(): void }) {
                         </span>
                       )}
                     </td>
-                    <td className="px-3 py-2">{o.servedBy ?? "—"}</td>
+                    <td className="hidden px-3 py-2 lg:table-cell">{o.servedBy ?? "—"}</td>
                   </tr>
                 ))}
               </tbody>
@@ -344,14 +360,24 @@ export function C6History({ onBack }: { onBack(): void }) {
           )}
         </section>
 
-        <aside aria-label="Order details" className="card sticky top-4 flex flex-col gap-3">
+        <aside
+          ref={details}
+          aria-label="Order details"
+          className="card flex scroll-mt-4 flex-col gap-3 lg:sticky lg:top-4"
+        >
           {selected ? (
             <>
               <div className="flex items-center justify-between gap-2">
                 <h2 className="text-bar font-bold">Order #{selected.ticket}</h2>
                 <CloseButton
                   label="Close order details"
-                  onClick={() => pick(null)}
+                  onClick={() => {
+                    pick(null);
+                    // On a phone, back up to the list the order was picked from.
+                    if (!window.matchMedia("(min-width: 1024px)").matches) {
+                      list.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+                    }
+                  }}
                   className="-my-2 -mr-2"
                 />
               </div>

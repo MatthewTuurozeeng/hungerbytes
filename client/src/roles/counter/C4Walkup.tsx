@@ -11,6 +11,7 @@ import type { useMenuToday } from "../../lib/menu";
 import { Button, Chip } from "../../ui";
 import { CATEGORY_LABEL } from "../../ui/food/FoodImage";
 import { DishTile } from "./DishTile";
+import { JumpToSummary } from "./JumpToSummary";
 
 type Method = "cash" | "momo";
 const METHOD_LABEL: Record<Method, string> = { cash: "cash", momo: "mobile money" };
@@ -45,6 +46,8 @@ export function C4Walkup({
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const busyRef = useRef(false);
+  /** The order and its button, for the phone's jump bar. */
+  const summary = useRef<HTMLElement>(null);
 
   const items = menu
     ? MENU_CATEGORIES.flatMap((c) => menu.items.filter((i) => i.category === c))
@@ -127,7 +130,7 @@ export function C4Walkup({
         <Chip tone="info">Cash or mobile money · not in the queue</Chip>
       </header>
 
-      <div className="grid flex-1 grid-cols-[1fr_380px] items-start gap-5">
+      <div className="grid flex-1 grid-cols-1 items-start gap-5 lg:grid-cols-[1fr_380px]">
         <section aria-label="Dishes" className="flex flex-col gap-4">
           {menuError && (
             <p role="alert" className="text-body text-warn">
@@ -174,11 +177,16 @@ export function C4Walkup({
           })}
         </section>
 
-        <aside className="card sticky top-4 flex flex-col gap-3" aria-label="Summary">
+        <aside
+          ref={summary}
+          tabIndex={-1}
+          className="card flex scroll-mt-4 flex-col gap-3 focus:outline-none lg:sticky lg:top-4"
+          aria-label="Summary"
+        >
           <h2 className="text-bar font-bold">Summary</h2>
           {lines.length === 0 ? (
             <p className="text-caption text-muted">
-              Click a dish or press 1–{SHORTCUTS} to add it. Click again for more.
+              Tap a dish (or press 1–{SHORTCUTS}) to add it. Tap again for more.
             </p>
           ) : (
             <ul className="flex flex-col gap-2">
@@ -194,14 +202,14 @@ export function C4Walkup({
                     <button
                       onClick={() => less(l.itemId)}
                       aria-label={`One less ${name}`}
-                      className="grid size-8 place-items-center rounded-button border-[1.5px] border-line-strong font-bold focus-visible:outline-2 focus-visible:outline-info"
+                      className="grid size-11 shrink-0 place-items-center rounded-button border-[1.5px] lg:size-8 border-line-strong font-bold focus-visible:outline-2 focus-visible:outline-info"
                     >
                       −
                     </button>
                     <button
                       onClick={() => remove(l.itemId)}
                       aria-label={`Remove ${name}`}
-                      className="grid size-8 place-items-center rounded-button border-[1.5px] border-warn font-bold text-warn focus-visible:outline-2 focus-visible:outline-info"
+                      className="grid size-11 shrink-0 place-items-center rounded-button border-[1.5px] lg:size-8 border-warn font-bold text-warn focus-visible:outline-2 focus-visible:outline-info"
                     >
                       ×
                     </button>
@@ -257,6 +265,12 @@ export function C4Walkup({
           </Button>
         </aside>
       </div>
+      <JumpToSummary
+        portions={lines.reduce((n, l) => n + l.qty, 0)}
+        totalPesewas={total}
+        label="Charge"
+        target={summary}
+      />
     </main>
   );
 }

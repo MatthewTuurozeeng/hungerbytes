@@ -104,7 +104,7 @@ export function C1Find({
         <label htmlFor="pin" className="text-body font-semibold">
           Enter the student's order PIN
         </label>
-        <div className="flex items-center gap-4">
+        <div className="flex flex-col items-stretch gap-3 sm:flex-row sm:items-center sm:gap-4">
           <input
             id="pin"
             ref={input}
@@ -122,7 +122,7 @@ export function C1Find({
             }}
             aria-invalid={!!error}
             aria-describedby={error ? "find-error" : "pin-help"}
-            className={`h-[116px] w-[460px] rounded-card border-2 bg-surface px-6 text-center font-display text-pin font-bold tracking-[0.15em]
+            className={`h-20 w-full rounded-card sm:h-[116px] sm:w-[460px] border-2 bg-surface px-6 text-center font-display text-pin font-bold tracking-[0.15em]
               focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-info
               ${error ? "border-warn" : "border-line-strong"}`}
           />
@@ -170,7 +170,7 @@ export function C1Find({
       )}
 
       <div className="flex-1" />
-      <div className="flex gap-3">
+      <div className="grid grid-cols-1 gap-3 sm:flex">
         <Button variant="secondary" onClick={onWalkup}>
           Walk-up order (F2)
         </Button>
@@ -242,8 +242,8 @@ function NameSearch({ onPick, onClose }: { onPick(r: SearchResult): void; onClos
 
   return (
     <section className="card flex flex-col gap-3" aria-label="Find by name">
-      <form onSubmit={search} className="flex items-center gap-3">
-        <label htmlFor="name-search" className="text-body font-semibold">
+      <form onSubmit={search} className="flex flex-wrap items-center gap-3">
+        <label htmlFor="name-search" className="basis-full text-body font-semibold sm:basis-auto">
           Student name or ID
         </label>
         <input
@@ -252,7 +252,7 @@ function NameSearch({ onPick, onClose }: { onPick(r: SearchResult): void; onClos
           value={text}
           onChange={(e) => setText(e.target.value)}
           onKeyDown={(e) => e.key === "Escape" && onClose()}
-          className="h-11 flex-1 rounded-button border-[1.5px] border-line-strong px-3 text-body focus-visible:outline-2 focus-visible:outline-info"
+          className="h-11 min-w-0 flex-1 basis-full rounded-button border-[1.5px] border-line-strong px-3 text-[16px] focus-visible:outline-2 focus-visible:outline-info sm:basis-auto"
         />
         <Button type="submit" disabled={text.trim().length < 2}>
           Search ↵
@@ -273,7 +273,7 @@ function NameSearch({ onPick, onClose }: { onPick(r: SearchResult): void; onClos
             <li key={r.id}>
               <button
                 onClick={() => onPick(r)}
-                className="flex w-full min-h-11 items-center justify-between rounded-button border-[1.5px] border-line px-4 py-2 text-left hover:bg-app focus-visible:outline-2 focus-visible:outline-info"
+                className="flex w-full min-h-11 flex-wrap items-center justify-between gap-x-3 rounded-button border-[1.5px] border-line px-4 py-2 text-left hover:bg-app focus-visible:outline-2 focus-visible:outline-info"
               >
                 <span className="font-semibold">
                   {r.name} · {maskedId(r.studentId)}
@@ -310,7 +310,7 @@ function CouponOutputSwitch() {
           type="button"
           aria-pressed={output === o}
           onClick={() => choose(o)}
-          className={`min-h-9 rounded-button border-[1.5px] px-3 text-caption font-bold focus-visible:outline-2 focus-visible:outline-info ${
+          className={`min-h-11 rounded-button border-[1.5px] px-3 text-caption lg:min-h-9 font-bold focus-visible:outline-2 focus-visible:outline-info ${
             output === o ? "border-good bg-good-tint text-good" : "border-line-strong bg-surface"
           }`}
         >
