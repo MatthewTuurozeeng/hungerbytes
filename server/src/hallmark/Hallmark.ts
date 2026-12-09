@@ -73,6 +73,7 @@ import {
   type OrderLine,
   type RefundBody,
   type RefundError,
+  type TopUpMethod,
   type RefundReceipt,
   type Role,
   type Settings,
@@ -108,6 +109,8 @@ export interface OpenOrder {
   confirmedAt: string;
   calledAt: string | null;
   items: OrderItem[];
+  /** How the student will pay what the Meal Plan doesn't cover; null if it covers it all. */
+  topUpMethod: TopUpMethod | null;
 }
 
 /** Internal headers the Worker sets after checking the session. Never trusted from outside. */
@@ -348,6 +351,7 @@ export class Hallmark extends DurableObject<Env> {
           status: o.status,
           confirmedAt: o.confirmedAt,
           calledAt: o.calledAt,
+          topUpMethod: o.topUpMethod,
           items: itemRows
             .filter((i) => i.orderId === o.id)
             .map((i) => ({ itemId: i.itemId, pricePesewas: i.pricePesewas, qty: i.qty })),
@@ -598,6 +602,7 @@ export class Hallmark extends DurableObject<Env> {
       ahead,
       waitSec: estimatedWaitSeconds(ahead, this.serviceSec()),
       callAtPeopleLeft: this.settings.callAtPeopleLeft,
+      topUpMethod: o.topUpMethod,
     };
   }
 
@@ -615,21 +620,31 @@ export class Hallmark extends DurableObject<Env> {
   /**
    * Confirm a student's order (S4 → S5). Checks one open order per day, the
    * balance and the stock again, takes the portions, and gives a ticket, a PIN
-   * and a start status: CALLED if the wait is short, otherwise WAITING.
+   * and a start status: CALLED if the wait is short, otherwise WAITING. With
+   * `topUp`, an order beyond the balance is taken: the student pays the rest
+   * that way at the counter.
    */
-  async confirmOrder(userId: string, lines: OrderLine[]): Promise<ConfirmResult> {
-    return this.exclusive(() => this.confirmOrderNow(userId, lines));
+  async confirmOrder(
+    userId: string,
+    lines: OrderLine[],
+    topUp?: TopUpMethod,
+  ): Promise<ConfirmResult> {
+    return this.exclusive(() => this.confirmOrderNow(userId, lines, topUp));
   }
 
-  private async confirmOrderNow(userId: string, lines: OrderLine[]): Promise<ConfirmResult> {
+  private async confirmOrderNow(
+    userId: string,
+    lines: OrderLine[],
+    topUp?: TopUpMethod,
+  ): Promise<ConfirmResult> {
     await this.ensureToday();
     if (this.openOrderOf(userId)) return { ok: false, error: "has_open_order" };
 
     const priced = this.priceItems(lines);
     if (!priced.ok) return priced;
     const items = priced.items;
-    const money = await this.checkBalance(userId, items);
-    if (money) return money;
+    const money = await this.checkBalance(userId, items, topUp);
+    if (!money.ok) return money;
 
     const itemIds = portions(items);
     const taken = take(Object.fromEntries(this.stock), itemIds);
@@ -647,6 +662,7 @@ export class Hallmark extends DurableObject<Env> {
       confirmedAt: now,
       calledAt: status === "CALLED" ? now : null,
       items,
+      topUpMethod: money.topUpMethod,
     };
 
     // D1 first, in one batch: if it fails, nothing is taken and no PIN is used.
@@ -662,6 +678,7 @@ export class Hallmark extends DurableObject<Env> {
         confirmedAt: now,
         calledAt: order.calledAt,
         paymentMethod: "meal_plan",
+        topUpMethod: order.topUpMethod,
       }),
       ...items.map((i) => this.db.insert(schema.orderItems).values({ orderId: order.id, ...i })),
       ...this.stockWrites(taken.value, itemIds),
@@ -695,21 +712,24 @@ export class Hallmark extends DurableObject<Env> {
     return { ok: true, items };
   }
 
-  /** null if the student's Meal Plan covers these items, otherwise why not. */
+  /**
+   * Can the student pay for these items: from the Meal Plan, or with a top-up
+   * by cash or MoMo at the counter for what it doesn't cover? The top-up is
+   * kept only when one is needed.
+   */
   private async checkBalance(
     userId: string,
     items: OrderItem[],
-  ): Promise<{
-    ok: false;
-    error: "no_meal_plan" | "not_enough_balance";
-    balancePesewas?: number;
-  } | null> {
+    topUp: TopUpMethod | undefined,
+  ): Promise<
+    | { ok: true; topUpMethod: TopUpMethod | null }
+    | { ok: false; error: "no_meal_plan" | "not_enough_balance"; balancePesewas?: number }
+  > {
     const balance = await this.mealPlan.balance(userId);
     if (balance === null) return { ok: false, error: "no_meal_plan" };
-    if (!canAffordItems(balance, items)) {
-      return { ok: false, error: "not_enough_balance", balancePesewas: balance };
-    }
-    return null;
+    if (canAffordItems(balance, items)) return { ok: true, topUpMethod: null };
+    if (!topUp) return { ok: false, error: "not_enough_balance", balancePesewas: balance };
+    return { ok: true, topUpMethod: topUp };
   }
 
   /** Why a student without an open order cannot change one: paid already, or none at all. */
@@ -767,15 +787,19 @@ export class Hallmark extends DurableObject<Env> {
    * Change the items of the student's open order (S6). Removed portions go back
    * and added ones are taken in one step; the PIN, ticket and place stay the same.
    */
-  async editOrder(userId: string, lines: OrderLine[]): Promise<EditResult> {
-    return this.exclusive(() => this.editOrderNow(userId, lines));
+  async editOrder(userId: string, lines: OrderLine[], topUp?: TopUpMethod): Promise<EditResult> {
+    return this.exclusive(() => this.editOrderNow(userId, lines, topUp));
   }
 
-  private async editOrderNow(userId: string, lines: OrderLine[]): Promise<EditResult> {
+  private async editOrderNow(
+    userId: string,
+    lines: OrderLine[],
+    topUp?: TopUpMethod,
+  ): Promise<EditResult> {
     await this.ensureToday();
     const order = this.openOrderOf(userId);
     if (!order) return this.noOpenOrder(userId);
-    return this.changeItems(order, lines, true);
+    return this.changeItems(order, lines, { topUp });
   }
 
   /**
@@ -790,7 +814,7 @@ export class Hallmark extends DurableObject<Env> {
       await this.expireDue();
       const order = this.openOrders.get(orderId);
       if (!order?.userId) return this.notChargeable(orderId);
-      const r = await this.changeItems(order, lines, false);
+      const r = await this.changeItems(order, lines, null);
       if (r.ok) return { ok: true };
       if (r.error === "unknown_item" || r.error === "sold_out") {
         return { ok: false, error: r.error, itemId: r.itemId };
@@ -801,21 +825,25 @@ export class Hallmark extends DurableObject<Env> {
 
   /**
    * Replace an open order's items: removed portions go back and added ones are
-   * taken in one step; the PIN, ticket and place stay the same.
+   * taken in one step; the PIN, ticket and place stay the same. `student`: the
+   * student's own edit, so the balance (and any top-up) is checked again; null
+   * for the counter's, which leaves both to C2.
    */
   private async changeItems(
     order: OpenOrder,
     lines: OrderLine[],
-    checkBalance: boolean,
+    student: { topUp?: TopUpMethod } | null,
   ): Promise<EditResult> {
     const userId = order.userId!;
     const priced = this.priceItems(lines, order.items);
     if (!priced.ok) return priced;
     const edited = editOrderRule({ ...order, items: order.items }, priced.items);
     if (!edited.ok) return { ok: false, error: "not_editable" };
-    if (checkBalance) {
-      const money = await this.checkBalance(userId, priced.items);
-      if (money) return money;
+    let topUpMethod = order.topUpMethod;
+    if (student) {
+      const money = await this.checkBalance(userId, priced.items, student.topUp);
+      if (!money.ok) return money;
+      topUpMethod = money.topUpMethod;
     }
 
     // In portions, so going from 1 to 3 fufu takes two more.
@@ -834,13 +862,14 @@ export class Hallmark extends DurableObject<Env> {
       ),
       this.db
         .update(schema.orders)
-        .set({ totalPesewas: orderTotal(priced.items) })
+        .set({ totalPesewas: orderTotal(priced.items), topUpMethod })
         .where(eq(schema.orders.id, order.id)),
       ...this.stockWrites(stock.value, [...removed, ...added]),
     ]);
 
     for (const id of [...removed, ...added]) this.stock.set(id, { id, ...stock.value[id]! });
     order.items = priced.items;
+    order.topUpMethod = topUpMethod;
 
     const view = this.orderView(order);
     if (removed.length || added.length) await this.broadcast("all", this.stockMessage());

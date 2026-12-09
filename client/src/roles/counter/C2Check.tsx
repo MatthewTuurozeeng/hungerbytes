@@ -1,4 +1,5 @@
 import {
+  TOP_UP_LABEL,
   formatGhs,
   formatPin,
   orderTotal,
@@ -55,7 +56,8 @@ export function goneError(e: unknown, pin: string): FindError | null {
  * charges; Esc goes back; F4 edits the order (the student wants to add or
  * change something). The Meal Plan pays unless the student pays it all by cash
  * (C) or mobile money (M); P goes back to the Meal Plan. If the balance is too low (fix 13), every item has
- * Remove, and the difference can be paid by cash or MoMo. Cancel order, after
+ * Remove, and the difference can be paid by cash or MoMo: a student who ordered
+ * past their balance chose which in the app, and C2 starts on it. Cancel order, after
  * a check, cancels it for a student who no longer wants it: nothing is charged.
  */
 export function C2Check({
@@ -86,8 +88,11 @@ export function C2Check({
   const [balance, setBalance] = useState(order.balancePesewas);
   const [removed, setRemoved] = useState<string[]>([]);
   const [payBy, setPayBy] = useState<Method>("meal_plan");
-  /** How the difference is paid when the Meal Plan pays but is short. */
-  const [method, setMethod] = useState<"cash" | "momo" | null>(null);
+  /**
+   * How the difference is paid when the Meal Plan pays but is short. Starts on
+   * what the student chose when ordering past their balance, so it's one Enter.
+   */
+  const [method, setMethod] = useState<"cash" | "momo" | null>(order.topUpMethod ?? null);
   const [error, setError] = useState<string | null>(null);
   /** "Cancel this order?" is showing; Enter does not charge while it is. */
   const [cancelling, setCancelling] = useState(false);
@@ -262,17 +267,34 @@ export function C2Check({
       </section>
 
       {topUp && (
+        // Planned by the student: news for the cashier, not a problem.
         <section
-          role="alert"
-          className="flex flex-col gap-3 rounded-card border-[1.5px] border-warn bg-warn-tint p-4"
+          role={order.topUpMethod ? "status" : "alert"}
+          className={`flex flex-col gap-3 rounded-card border-[1.5px] p-4 ${
+            order.topUpMethod ? "border-line-strong bg-surface" : "border-warn bg-warn-tint"
+          }`}
         >
-          <div>
-            <p className="text-body font-semibold text-warn">Balance too low</p>
-            <p className="text-caption">
-              The student is {formatGhs(short)} short. Remove items, top up the difference by cash
-              or mobile money, or pay the whole order that way above.
-            </p>
-          </div>
+          {order.topUpMethod ? (
+            <div>
+              <p className="text-body font-semibold">
+                Meal Plan {formatGhs(total - short)} + {TOP_UP_LABEL[order.topUpMethod]}{" "}
+                {formatGhs(short)}
+              </p>
+              <p className="text-caption">
+                The student ordered past their balance and chose to pay the rest by{" "}
+                {order.topUpMethod === "cash" ? "cash" : "mobile money"}. Take {formatGhs(short)},
+                then press Enter.
+              </p>
+            </div>
+          ) : (
+            <div>
+              <p className="text-body font-semibold text-warn">Balance too low</p>
+              <p className="text-caption">
+                The student is {formatGhs(short)} short. Remove items, top up the difference by cash
+                or mobile money, or pay the whole order that way above.
+              </p>
+            </div>
+          )}
           <div className="flex gap-3" role="radiogroup" aria-label="Pay the difference by">
             {(["cash", "momo"] as const).map((m) => (
               <button

@@ -12,8 +12,10 @@ import { FoodImage } from "./food/FoodImage";
  * stepper for the portions when `qty` is given (two balls of fufu, three
  * waters); − at 1 takes the dish out. With `onFavourite`, a star keeps the
  * dish in the student's favourites, whatever state it is in (sold out too).
+ * `topUpPesewas`: adding it goes past the Meal Plan balance by this much, paid
+ * by cash or MoMo at the counter; said under the price, so it's never a surprise.
  */
-type State = "view" | "add" | "added" | "remove" | "removed" | "soldout" | "unaffordable";
+type State = "view" | "add" | "added" | "remove" | "removed" | "soldout";
 
 export function DishRow({
   id,
@@ -24,6 +26,7 @@ export function DishRow({
   pricePesewas,
   state,
   note,
+  topUpPesewas = 0,
   onAction,
   qty,
   onLess,
@@ -41,12 +44,14 @@ export function DishRow({
   state: State;
   /** Extra line under the price, e.g. "Only 3 left". */
   note?: string;
+  /** What adding it would add to the top-up (cash or MoMo at the counter); 0 or none if nothing. */
+  topUpPesewas?: number;
   onAction?: () => void;
   /** Portions in the order; with onLess/onMore, "added" shows a stepper. */
   qty?: number;
   onLess?: () => void;
   onMore?: () => void;
-  /** False when none are left, the most per item is reached, or the balance can't cover one more. */
+  /** False when none are left or the most per item is reached. */
   canMore?: boolean;
   /** A favourite of the student's: the star is filled. */
   favourite?: boolean;
@@ -75,7 +80,11 @@ export function DishRow({
         {description && <p className="truncate text-caption text-muted">{description}</p>}
         <p className="text-caption font-semibold">{formatGhs(pricePesewas)}</p>
         {note && !soldOut && <p className="text-caption font-semibold text-warn">{note}</p>}
-        {state === "unaffordable" && <p className="text-caption text-warn">Not enough balance</p>}
+        {state === "add" && topUpPesewas > 0 && (
+          <p className="text-caption text-muted">
+            Over your Meal Plan: +{formatGhs(topUpPesewas)} cash or MoMo
+          </p>
+        )}
       </div>
       {onFavourite && <FavouriteStar name={name} on={!!favourite} onToggle={onFavourite} />}
       {state === "add" && (
@@ -119,11 +128,6 @@ export function DishRow({
       {state === "remove" && (
         <Button variant="danger" onClick={onAction}>
           Remove
-        </Button>
-      )}
-      {state === "unaffordable" && (
-        <Button variant="primary" disabled>
-          Add
         </Button>
       )}
       {removed && (

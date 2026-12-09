@@ -28,6 +28,13 @@ describe("schemas", () => {
     expect(OrderBody.safeParse({ items: [{ itemId: "egg", qty: 0 }] }).success).toBe(false);
     expect(OrderBody.safeParse({ items: [{ itemId: "egg", qty: 11 }] }).success).toBe(false);
     expect(OrderBody.safeParse({ items: [{ itemId: "egg", qty: 1.5 }] }).success).toBe(false);
+    // A top-up for what the Meal Plan doesn't cover: cash or MoMo, nothing else.
+    expect(OrderBody.parse({ items: [{ itemId: "chicken", qty: 1 }], topUp: "momo" }).topUp).toBe(
+      "momo",
+    );
+    expect(
+      OrderBody.safeParse({ items: [{ itemId: "chicken", qty: 1 }], topUp: "card" }).success,
+    ).toBe(false);
     expect(
       OrderBody.safeParse({
         items: [

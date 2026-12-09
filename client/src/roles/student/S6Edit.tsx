@@ -1,15 +1,16 @@
 import {
   MAX_PER_ITEM,
-  canAfford,
-  canAffordItems,
   cartTotal,
   formatGhs,
   formatPin,
   isAvailable,
   remaining,
+  splitPayment,
+  topUpFor,
   type CurrentOrder,
   type MenuTodayItem,
   type OrderLine,
+  type TopUpMethod,
 } from "@hungerbytes/core";
 import { useState } from "react";
 import { Navigate, useNavigate } from "react-router";
@@ -18,11 +19,14 @@ import { useMenuToday } from "../../lib/menu";
 import { BackLink, Button, Chip, DishRow } from "../../ui";
 import { MenuBrowser } from "./MenuBrowser";
 import { useStudent } from "./StudentContext";
+import { SplitRows, TopUpChoice } from "./TopUpChoice";
 
 /**
  * S6 · Edit order. The same list as S3 with the same labels: Add, then − n +
  * for the portions (fix 6). Dishes taken out of the order stay greyed with
  * "Removed · Undo". Saving keeps the PIN, the ticket and the place in the queue.
+ * Going past the Meal Plan balance asks how the rest is paid at the counter
+ * (cash or MoMo), starting on what the student chose when ordering.
  */
 export function S6Edit() {
   const navigate = useNavigate();
@@ -32,6 +36,8 @@ export function S6Edit() {
   const [draft, setDraft] = useState<OrderLine[] | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  /** A new choice of how to pay the rest; null keeps the order's. */
+  const [pickedTopUp, setPickedTopUp] = useState<TopUpMethod | null>(null);
 
   if (order === undefined) {
     return (
@@ -64,9 +70,19 @@ export function S6Edit() {
     const m = menu?.items.find((x) => x.id === l.itemId);
     return extra > 0 && m && (!isAvailable(m) || extra > m.left) ? [l.itemId] : [];
   });
-  const affordable = balance !== null && canAffordItems(balance, draftItems);
+  const split = balance === null ? null : splitPayment(balance, draftItems);
+  const topUp = split?.topUp ?? 0;
+  // `?? null`: an order saved on the phone by an older version has no topUpMethod.
+  const savedTopUp = order.topUpMethod ?? null;
+  const topUpMethod = pickedTopUp ?? savedTopUp;
   const canSave =
-    changed && ids.length > 0 && affordable && newlySoldOut.length === 0 && !busy && !!menu;
+    (changed || (topUp > 0 && topUpMethod !== savedTopUp)) &&
+    ids.length > 0 &&
+    split !== null &&
+    (topUp === 0 || topUpMethod !== null) &&
+    newlySoldOut.length === 0 &&
+    !busy &&
+    !!menu;
 
   const setQty = (id: string, qty: number) => {
     setError(null);
@@ -85,12 +101,7 @@ export function S6Edit() {
     const qty = qtyOf(item.id);
     const held = heldQty(item.id);
     const stockOk = qty < held || (isAvailable(item) && qty - held < item.left);
-    return (
-      qty < MAX_PER_ITEM &&
-      stockOk &&
-      balance !== null &&
-      canAfford(balance, draftItems, { pricePesewas: priceOf(item.id) })
-    );
+    return qty < MAX_PER_ITEM && stockOk;
   };
 
   function stateOf(item: MenuTodayItem) {
@@ -99,7 +110,6 @@ export function S6Edit() {
     if (inOrder) return inDraft ? ("added" as const) : ("removed" as const);
     if (inDraft) return isAvailable(item) ? ("added" as const) : ("remove" as const);
     if (!isAvailable(item)) return "soldout" as const;
-    if (balance === null || !canAfford(balance, draftItems, item)) return "unaffordable" as const;
     return "add" as const;
   }
 
@@ -110,7 +120,10 @@ export function S6Edit() {
     try {
       const r = await api<{ order: CurrentOrder }>("/orders/current", {
         method: "PATCH",
-        body: JSON.stringify({ items: lines }),
+        body: JSON.stringify({
+          items: lines,
+          ...(topUp > 0 && topUpMethod ? { topUp: topUpMethod } : {}),
+        }),
       });
       setOrder(r.order);
       navigate("/order", { replace: true });
@@ -160,6 +173,11 @@ export function S6Edit() {
                     ? `Only ${item.left} more left`
                     : undefined
               }
+              topUpPesewas={
+                balance === null
+                  ? 0
+                  : topUpFor(balance, draftItems, { pricePesewas: item.pricePesewas })
+              }
               // Add puts in one; Undo brings back what the order held; Remove takes it out.
               onAction={() =>
                 setQty(item.id, state === "add" ? 1 : state === "removed" ? heldQty(item.id) : 0)
@@ -180,11 +198,28 @@ export function S6Edit() {
           <span>New total</span>
           <span>{formatGhs(cartTotal(draftItems))}</span>
         </div>
+        {split && topUp > 0 && (
+          <SplitRows mealPlanPesewas={split.mealPlan} topUpPesewas={topUp} method={topUpMethod} />
+        )}
         <div className="flex justify-between">
-          <span>Balance after</span>
-          <span>{balance === null ? "…" : formatGhs(remaining(balance, draftItems))}</span>
+          <span>Meal Plan after</span>
+          <span>
+            {balance === null ? "…" : formatGhs(Math.max(0, remaining(balance, draftItems)))}
+          </span>
         </div>
       </section>
+
+      {split && topUp > 0 && (
+        <TopUpChoice
+          mealPlanPesewas={split.mealPlan}
+          topUpPesewas={topUp}
+          method={topUpMethod}
+          onMethod={(m) => {
+            setPickedTopUp(m);
+            setError(null);
+          }}
+        />
+      )}
 
       {error && (
         <div role="alert" className="rounded-card border-[1.5px] border-warn bg-warn-tint p-4">
@@ -195,12 +230,6 @@ export function S6Edit() {
         <p role="status" className="card text-body">
           An order needs at least one dish. To remove everything, cancel the order instead.
         </p>
-      )}
-      {!error && balance !== null && !affordable && (
-        <div role="alert" className="rounded-card border-[1.5px] border-warn bg-warn-tint p-4">
-          <p className="text-body font-semibold text-warn">Not enough balance</p>
-          <p className="text-caption">Remove an item to save.</p>
-        </div>
       )}
 
       <div className="flex-1" />
@@ -218,7 +247,7 @@ function messageFor(e: unknown, menu: { id: string; name: string }[]): string {
       case "sold_out":
         return `${name ?? "A dish"} just sold out. Remove it to save the rest.`;
       case "not_enough_balance":
-        return `Not enough balance. You have ${formatGhs(Number(e.body.balancePesewas ?? 0))}.`;
+        return `Your Meal Plan balance is now ${formatGhs(Number(e.body.balancePesewas ?? 0))}. Choose how to pay the rest, or remove an item.`;
       case "already_paid":
         return "Your order has been paid, so it can't be changed.";
     }

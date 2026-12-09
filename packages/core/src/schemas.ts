@@ -39,11 +39,19 @@ const orderLines = z
  * the app as it was before quantities.
  */
 export const OrderBody = z.union([
-  z.object({ items: orderLines }),
+  z.object({
+    items: orderLines,
+    /**
+     * The order costs more than the Meal Plan balance and the student will pay
+     * the rest at the counter this way (a top-up). Without it, such an order is
+     * refused with not_enough_balance, as before.
+     */
+    topUp: z.enum(["cash", "momo"]).optional(),
+  }),
   z
     .object({ itemIds: z.array(itemId).max(20) })
     .transform(({ itemIds }) => ({ items: itemIds.map((id) => ({ itemId: id, qty: 1 })) }))
-    .pipe(z.object({ items: orderLines })),
+    .pipe(z.object({ items: orderLines, topUp: z.undefined().optional() })),
 ]);
 
 // Counter

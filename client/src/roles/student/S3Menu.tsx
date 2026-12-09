@@ -1,11 +1,12 @@
 import {
   MAX_PER_ITEM,
-  canAfford,
   cartTotal,
   formatGhs,
   isAvailable,
   isLow,
   leftLabel,
+  splitPayment,
+  topUpFor,
   type MenuTodayItem,
   type OrderLine,
 } from "@hungerbytes/core";
@@ -19,9 +20,10 @@ const itemsLabel = (n: number) => `${n} item${n === 1 ? "" : "s"}`;
 
 /**
  * S3 · Today's menu. Portions update live; sold-out dishes show a plain
- * "Sold out" tag (fix 16). Add is disabled on dishes the balance cannot cover,
- * with "Not enough balance" under the price (fix 7). Once added, − n + sets
- * how many portions (up to what is left, MAX_PER_ITEM, and the balance).
+ * "Sold out" tag (fix 16). A dish the balance can't cover can still be added:
+ * under its price it says how much more would be paid by cash or MoMo at the
+ * counter (fix 7, now with a top-up), and S4 asks which. Once added, − n + sets
+ * how many portions (up to what is left and MAX_PER_ITEM).
  * Search and the section buttons (MenuBrowser) save scrolling; ☆ keeps a dish
  * in the student's favourites, and "★ Favourites" shows just those.
  */
@@ -37,24 +39,18 @@ export function S3Menu() {
   const portions = cartItems.reduce((n, i) => n + i.qty, 0);
   const hasOrder = !!order;
 
-  /** One more portion: some left, under the most per item, and the balance covers it. */
+  /** One more portion: some left and under the most per item. Past the balance is a top-up. */
   const canMore = (item: MenuTodayItem) => {
     const qty = qtyOf(item.id);
-    return (
-      isAvailable(item) &&
-      qty < item.left &&
-      qty < MAX_PER_ITEM &&
-      balance !== null &&
-      canAfford(balance, cartItems, item)
-    );
+    return isAvailable(item) && qty < item.left && qty < MAX_PER_ITEM;
   };
+  const topUp = balance === null ? 0 : splitPayment(balance, cartItems).topUp;
 
   function stateOf(item: MenuTodayItem) {
     const inCart = qtyOf(item.id) > 0;
     if (hasOrder) return isAvailable(item) ? ("view" as const) : ("soldout" as const);
     if (inCart) return isAvailable(item) ? ("added" as const) : ("remove" as const);
     if (!isAvailable(item)) return "soldout" as const;
-    if (balance === null || !canAfford(balance, cartItems, item)) return "unaffordable" as const;
     return "add" as const;
   }
 
@@ -66,7 +62,9 @@ export function S3Menu() {
           <h1 className="font-display text-screen font-bold">Today's menu</h1>
         </div>
         {/* Always "GH₵ X left" (fix 2). */}
-        {balance !== null && !hasOrder && <Chip tone="good">{leftLabel(balance, cartItems)}</Chip>}
+        {balance !== null && !hasOrder && (
+          <Chip tone={topUp > 0 ? "info" : "good"}>{leftLabel(balance, cartItems)}</Chip>
+        )}
       </header>
       <p className="text-caption text-muted">Lunch · Hallmark</p>
 
@@ -107,10 +105,11 @@ export function S3Menu() {
               note={
                 state === "remove"
                   ? "Just sold out"
-                  : isLow(item) && state !== "unaffordable"
+                  : isLow(item)
                     ? `Only ${item.left} left`
                     : undefined
               }
+              topUpPesewas={balance === null ? 0 : topUpFor(balance, cartItems, item)}
               onAction={() => (state === "add" ? setQty(item.id, 1) : remove(item.id))}
               qty={qtyOf(item.id)}
               onLess={() => setQty(item.id, qtyOf(item.id) - 1)}

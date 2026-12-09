@@ -25,11 +25,15 @@ const STATUS = {
  * signed-in user, never an ID from the request (README section 5, layer 6).
  */
 export const orders = new Hono<AppEnv>()
-  /** Confirm an order: balance and stock are checked again, then a PIN and ticket are given. */
+  /**
+   * Confirm an order: balance and stock are checked again, then a PIN and ticket
+   * are given. Beyond the balance only with `topUp` (cash or momo for the rest).
+   */
   .post("/", async (c) => {
     const parsed = OrderBody.safeParse(await c.req.json().catch(() => null));
     if (!parsed.success) return c.json({ error: "invalid_request" }, 400);
-    const result = await getHallmark(c.env).confirmOrder(c.get("user")!.id, parsed.data.items);
+    const { items, topUp } = parsed.data;
+    const result = await getHallmark(c.env).confirmOrder(c.get("user")!.id, items, topUp);
     if (!result.ok) {
       const { error, itemId, balancePesewas } = result;
       return c.json({ error, itemId, balancePesewas }, STATUS[error]);
@@ -91,7 +95,8 @@ export const orders = new Hono<AppEnv>()
   .patch("/current", async (c) => {
     const parsed = OrderBody.safeParse(await c.req.json().catch(() => null));
     if (!parsed.success) return c.json({ error: "invalid_request" }, 400);
-    const result = await getHallmark(c.env).editOrder(c.get("user")!.id, parsed.data.items);
+    const { items, topUp } = parsed.data;
+    const result = await getHallmark(c.env).editOrder(c.get("user")!.id, items, topUp);
     if (!result.ok) {
       const { error, itemId, balancePesewas } = result;
       return c.json({ error, itemId, balancePesewas }, STATUS[error]);

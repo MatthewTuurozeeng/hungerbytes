@@ -35,7 +35,7 @@ Students wait 10 to 20 minutes after paying at Hallmark, find wrong orders at co
 
 | Who | Screens | What they can do |
 |---|---|---|
-| Meal Plan student | S1–S9, S5b | Log in, see balance and today's menu, order only what they can afford and what is in stock, get a 5-digit PIN, edit or cancel, wait in a virtual queue, get a "come now" alert, look back at past orders |
+| Meal Plan student | S1–S9, S5b | Log in, see balance and today's menu, order what is in stock (past their balance with a cash or MoMo top-up for the rest), get a 5-digit PIN, edit or cancel, wait in a virtual queue, get a "come now" alert, look back at past orders |
 | Counter staff | C1–C6 | Type the PIN, check name and items, edit the order, charge the Meal Plan (topped up by cash or MoMo if short) or take it all by cash or MoMo, print the coupon, reprint, handle errors, take walk-up orders, see the day's paid orders, cancel an unpaid order or refund a paid one the same day |
 | Kitchen lead | K1 | See portions left, add a pan (+20 or a typed number), mark sold out, undo, add a dish with its photo |
 | Admin | A1 | Change queue and expiry settings, manage the menu and people's accounts, export the timing log |
@@ -45,6 +45,7 @@ Students wait 10 to 20 minutes after paying at Hallmark, find wrong orders at co
 **Design rules (from our edge-case review and heuristic evaluation):**
 
 - Pay at the counter, not in the app. The balance is checked when ordering and again at the counter.
+- **Mixed payment (top-up):** an order can cost more than the balance. The Meal Plan pays what it can, and the student chooses on S4 (or S6) to pay the rest by cash or MoMo at the counter. GH₵ 10.00 left and a GH₵ 15.00 chicken: Meal Plan 10, cash 5. C2 starts on that choice. One coupon and the day's records show the split, so the counter never has to print staff coupons to make up the difference.
 - Every student has GH₵ 110.00 a day. It goes down as they are charged, and nothing is carried over to the next day.
 - One-time 5-digit PIN, shown as `482 19`. Editing keeps the same PIN and queue place.
 - One open order per student. Students choose how many portions of each dish: at most 10 of one dish per order (`MAX_PER_ITEM` in `packages/core`), and never more than are left. Stock goes down when an order is confirmed and comes back when it is cancelled or expires.
@@ -232,7 +233,7 @@ The counter can also cancel an open order for the student at the desk (C2 · Can
 | `menu_items` | id, name, price_pesewas, active, sort, starting_portions, category (`main`, `side`, `drink`), description, image_version (0 = no photo: the app draws the dish) |
 | `menu_images` | item_id, content_type, data (base64 JPEG/PNG/WebP, at most 512 KB; the kitchen tablet shrinks photos to 640 × 640 first), updated_at. One photo per dish, stored in D1 itself (no file storage). The demo dishes' photos are in `server/seed/photos/<item id>.jpg` and loaded by the seed |
 | `daily_stock` | date, item_id, portions_left, sold_out |
-| `orders` | id, date, ticket, pin, user_id (nullable for walk-up), status, total_pesewas, confirmed_at, called_at, paid_at, cancelled_at, expired_at, refunded_at, payment_method, difference_pesewas, difference_method (cash/MoMo top-up when the balance was too low); `(date, pin)` and `(date, ticket)` **unique** |
+| `orders` | id, date, ticket, pin, user_id (nullable for walk-up), status, total_pesewas, confirmed_at, called_at, paid_at, cancelled_at, expired_at, refunded_at, payment_method, difference_pesewas, difference_method (the cash/MoMo top-up actually taken), top_up_method (how the student said they'd pay what the Meal Plan doesn't cover, when ordering); `(date, pin)` and `(date, ticket)` **unique** |
 | `order_items` | order_id, item_id, qty (portions, 1–10 for Meal Plan orders; walk-ups up to 20), price_pesewas (for one portion) |
 | `settings` | key, value (`queueTriggerMinutes`, `callAtPeopleLeft`, `holdMinutes`, `holdAfterCallMinutes`, `defaultServiceSeconds`) |
 | `push_subscriptions` | user_id, endpoint, p256dh, auth, created_at |
@@ -256,9 +257,9 @@ All routes are under `/api`. Requests and responses are validated with the Zod s
 | `GET /menu/today` | student, counter | Items, prices, portions left, sold out |
 | `GET /me/balance` | student | Today's balance |
 | `GET /me/favourites` · `PUT` / `DELETE /me/favourites/:itemId` | student | Favourite dishes (oldest first, on today's menu or not); star / unstar one, answering with the whole list |
-| `POST /orders` | student | Confirm an order, `{ items: [{ itemId, qty }] }`, each dish once with its portions → PIN, ticket, status, deadline. The older `{ itemIds }` (one portion each) is still read, for a phone running an earlier version of the app |
+| `POST /orders` | student | Confirm an order, `{ items: [{ itemId, qty }], topUp? }`, each dish once with its portions → PIN, ticket, status, deadline. Past the balance only with `topUp: "cash" \| "momo"` (the rest, paid at the counter); otherwise `409 not_enough_balance`. The older `{ itemIds }` (one portion each) is still read, for a phone running an earlier version of the app |
 | `GET /orders/current` | student | The student's open order |
-| `PATCH /orders/current` | student | Edit items and quantities, same body as `POST /orders` (same PIN and ticket) |
+| `PATCH /orders/current` | student | Edit items and quantities, same body as `POST /orders`, `topUp` included (same PIN and ticket) |
 | `DELETE /orders/current` | student | Cancel |
 | `GET /counter/orders/by-pin/:pin` | counter | Find order + live balance re-check |
 | `GET /counter/orders/search?name=` | counter | Find by name (F3) |
@@ -371,7 +372,7 @@ Code comments, tests and commits name features by these numbers. "fix 7" and the
 | F3 | Login, role-based access, first-login password, login help | S1, S1b | `f3-login`, `forgot-password` |
 | F4 | The Hallmark coordinator and live connection | all | `f4-live` |
 | F5 | Menu, search and sections, favourites, dish photos and kitchen stock | S2, S3, S6, K1 | `f5-stock`, `menu-search`, `favourites`, `menu-photos` |
-| F6 | Ordering: cart, quantities, review, PIN, takeout | S3, S4, S5 | `f6-ordering`, `quantities`, `takeout` |
+| F6 | Ordering: cart, quantities, review, PIN, takeout, top-up past the balance | S3, S4, S5 | `f6-ordering`, `quantities`, `takeout`, `top-up` |
 | F7 | Edit and cancel | S5b, S6 | `f7-edit-cancel` |
 | F8 | Counter: find, check, edit, charge, print | C1, C2, C3, C5 | `f8-counter` |
 | F9 | Virtual queue | S7 | `f9-queue` |
@@ -476,7 +477,7 @@ Free-tier limits stop service when exceeded; they do not bill. They reset at 00:
 **Before you start:** the script uses the sample accounts `ama`, `ben`, `akos` and `admin`, and the rush signs in as `ben` and `admin`, so keep them on (A1 · People) until the demo is over. Once Ama's order is charged she has GH₵ 0.00 left for the day: if you rehearse on the same day, top her up by GH₵ 110.00 on A1 · People first.
 
 1. **Problem (30 s):** the Hallmark queue, our research numbers.
-2. **Student (90 s):** log in as Ama → balance and live wait on S2 → GH₵ 110.00 for the day → add banku, kenkey platter, fufu and chicken thigh → exactly GH₵ 0.00 left, so egg is blocked ("Not enough balance") → confirm → her 5-digit PIN.
+2. **Student (90 s):** log in as Ama → balance and live wait on S2 → GH₵ 110.00 for the day → add banku, kenkey platter, fufu and chicken thigh → exactly GH₵ 0.00 left → add an egg anyway: "Over your Meal Plan: +GH₵ 5.00 cash or MoMo" → review shows Meal Plan GH₵ 110.00 + GH₵ 5.00, pick Cash → confirm → her 5-digit PIN, and what to bring.
 3. **Kitchen (30 s):** on a second screen, chicken drops by one; mark red red sold out and show S3 update live.
 4. **Queue (60 s):** start `npm run rush` → Ama is in the virtual queue, the count falls → her phone buzzes "Come now".
 5. **Counter (60 s):** Ben types the PIN on Ama's phone → C2 → Enter → coupon prints. Press Enter twice to show the single charge.

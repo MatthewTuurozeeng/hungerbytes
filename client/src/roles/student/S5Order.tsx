@@ -1,4 +1,4 @@
-import { formatGhs, formatPin } from "@hungerbytes/core";
+import { TOP_UP_LABEL, formatGhs, formatPin, splitPayment } from "@hungerbytes/core";
 import { useEffect, useState } from "react";
 import { Navigate, useNavigate } from "react-router";
 import { clock, minutesUntil } from "../../lib/time";
@@ -9,13 +9,14 @@ import { useStudent } from "./StudentContext";
 
 /**
  * S5 · Order confirmed: the PIN, the items, "Charged to your Meal Plan at the
- * counter" (fix 9) and how long the food is held. Edit (S6) and Cancel (S5b)
+ * counter" (fix 9), or with a top-up, the Meal Plan part and the cash or MoMo
+ * to bring, and how long the food is held. Edit (S6) and Cancel (S5b)
  * until the order is paid. While waiting, the queue card opens S7. × closes it
  * back to home: the order stays, and "View my order" there brings it back.
  */
 export function S5Order() {
   const navigate = useNavigate();
-  const { order, orderCancelled, offline } = useStudent();
+  const { order, orderCancelled, offline, balance } = useStudent();
   const now = useNow();
   const [cancelling, setCancelling] = useState(false);
 
@@ -31,6 +32,9 @@ export function S5Order() {
   if (order === null) return <Navigate to="/" replace />;
 
   const [first, rest] = formatPin(order.pin).split(" ");
+  // Ordered past the balance: the Meal Plan pays what it can, the rest at the counter.
+  const split = order.topUpMethod && balance !== null ? splitPayment(balance, order.items) : null;
+  const topUp = split && split.topUp > 0 ? split : null;
 
   return (
     <main className="screen-phone">
@@ -70,10 +74,27 @@ export function S5Order() {
             <span>×{i.qty}</span>
           </div>
         ))}
-        <div className="flex justify-between gap-3 font-bold">
-          <span>Charged to your Meal Plan at the counter</span>
-          <span className="whitespace-nowrap">{formatGhs(order.totalPesewas)}</span>
-        </div>
+        {topUp && order.topUpMethod ? (
+          <>
+            <div className="flex justify-between gap-3 border-t border-line pt-2">
+              <span>Charged to your Meal Plan at the counter</span>
+              <span className="whitespace-nowrap">{formatGhs(topUp.mealPlan)}</span>
+            </div>
+            <div className="flex justify-between gap-3 font-bold">
+              <span>Pay by {TOP_UP_LABEL[order.topUpMethod]} at the counter</span>
+              <span className="whitespace-nowrap">{formatGhs(topUp.topUp)}</span>
+            </div>
+            <div className="flex justify-between gap-3 text-caption text-muted">
+              <span>Total</span>
+              <span className="whitespace-nowrap">{formatGhs(order.totalPesewas)}</span>
+            </div>
+          </>
+        ) : (
+          <div className="flex justify-between gap-3 font-bold">
+            <span>Charged to your Meal Plan at the counter</span>
+            <span className="whitespace-nowrap">{formatGhs(order.totalPesewas)}</span>
+          </div>
+        )}
       </section>
 
       {order.status === "CALLED" ? (

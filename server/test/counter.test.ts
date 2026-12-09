@@ -62,6 +62,7 @@ describe("C1: find", () => {
       ],
       totalPesewas: 3000,
       balancePesewas: 3000,
+      topUpMethod: null, // her Meal Plan covers it
     });
     expect(await timing(ama.id)).toEqual(["pin_typed", "found"]);
   });

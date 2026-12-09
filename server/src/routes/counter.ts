@@ -64,6 +64,7 @@ async function counterOrder(
     items,
     totalPesewas: order.totalPesewas,
     balancePesewas: balance ?? 0,
+    topUpMethod: order.topUpMethod ?? null,
   };
 }
 

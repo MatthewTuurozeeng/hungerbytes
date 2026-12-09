@@ -18,10 +18,11 @@ test.describe("F6 · ordering: cart, review, confirm, PIN", () => {
     const ama = await signedInPage(browser, "ama");
     await addToCart(ama, "Jollof rice", "Chicken thigh");
 
-    // GH₵ 30 spent: the chip says so, and the egg cannot be added (fix 7).
+    // GH₵ 30 spent: the chip says so, and the egg says it would be a top-up (fix 7).
     await expect(ama.getByText("GH₵ 0.00 left")).toBeVisible();
-    await expect(dish(ama, "Boiled egg").getByRole("button", { name: "Add" })).toBeDisabled();
-    await expect(dish(ama, "Boiled egg")).toContainText("Not enough balance");
+    await expect(dish(ama, "Boiled egg")).toContainText(
+      "Over your Meal Plan: +GH₵ 5.00 cash or MoMo",
+    );
 
     await ama.getByRole("button", { name: /2 items · GH₵ 30\.00 · Review/ }).click();
     await expect(ama).toHaveURL("/review");

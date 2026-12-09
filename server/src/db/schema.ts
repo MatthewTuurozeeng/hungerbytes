@@ -165,6 +165,12 @@ export const orders = sqliteTable(
      */
     differencePesewas: integer("difference_pesewas").notNull().default(0),
     differenceMethod: text("difference_method", { enum: ["cash", "momo"] }),
+    /**
+     * Ordered for more than the Meal Plan balance: how the student said they'd
+     * pay the rest at the counter (S4, S6). What was actually taken is
+     * differenceMethod, set when the order is charged.
+     */
+    topUpMethod: text("top_up_method", { enum: ["cash", "momo"] }),
   },
   (t) => [
     // A PIN and a ticket are each unique within a day. These also serve PIN lookups.

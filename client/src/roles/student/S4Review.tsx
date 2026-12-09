@@ -1,12 +1,12 @@
 import {
-  canAfford,
-  canAffordItems,
   cartTotal,
   formatGhs,
   isAvailable,
   leftLabel,
   remaining,
+  splitPayment,
   type CurrentOrder,
+  type TopUpMethod,
 } from "@hungerbytes/core";
 import { useState } from "react";
 import { Navigate, useNavigate } from "react-router";
@@ -16,10 +16,13 @@ import { BackLink, Button, Chip } from "../../ui";
 import { FoodImage } from "../../ui/food/FoodImage";
 import { cartLines } from "./S3Menu";
 import { useStudent } from "./StudentContext";
+import { SplitRows, TopUpChoice } from "./TopUpChoice";
 
 /**
  * S4 · Review. Items with their portions, total, balance after, Back keeping
- * the cart (fix 1). If fewer portions are left than wanted, it says so.
+ * the cart (fix 1). If fewer portions are left than wanted, it says so. When
+ * the order costs more than the balance, the Meal Plan pays what it can and
+ * the student picks cash or MoMo for the rest (a top-up) before confirming.
  * Hallmark checks balance and stock again on Confirm; if the last portion went
  * to someone else, the cart is kept and the student is told which dish.
  */
@@ -29,6 +32,7 @@ export function S4Review() {
   const { menu } = useMenuToday();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [topUpMethod, setTopUpMethod] = useState<TopUpMethod | null>(null);
 
   if (order) return <Navigate to="/order" replace />;
   if (cart.length === 0) return <Navigate to="/menu" replace />;
@@ -37,9 +41,17 @@ export function S4Review() {
   const soldOut = items.filter((i) => !isAvailable(i));
   /** Still on sale, but fewer left than the student wants. */
   const short = items.filter((i) => isAvailable(i) && i.qty > i.left);
-  const affordable = balance !== null && canAffordItems(balance, items);
+  const split = balance === null ? null : splitPayment(balance, items);
+  /** Paid at the counter by cash or MoMo, as well as the Meal Plan. */
+  const topUp = split?.topUp ?? 0;
   const canConfirm =
-    !!menu && items.length > 0 && soldOut.length === 0 && short.length === 0 && affordable && !busy;
+    !!menu &&
+    items.length > 0 &&
+    soldOut.length === 0 &&
+    short.length === 0 &&
+    split !== null &&
+    (topUp === 0 || topUpMethod !== null) &&
+    !busy;
   const takeout = menu ? menu.items.filter((i) => i.category === "takeout") : [];
 
   async function confirm() {
@@ -49,7 +61,10 @@ export function S4Review() {
     try {
       const r = await api<{ order: CurrentOrder }>("/orders", {
         method: "POST",
-        body: JSON.stringify({ items: items.map((i) => ({ itemId: i.id, qty: i.qty })) }),
+        body: JSON.stringify({
+          items: items.map((i) => ({ itemId: i.id, qty: i.qty })),
+          ...(topUp > 0 && topUpMethod ? { topUp: topUpMethod } : {}),
+        }),
       });
       setOrder(r.order);
       clearCart();
@@ -77,7 +92,7 @@ export function S4Review() {
           <h1 className="font-display text-screen font-bold">Your order</h1>
         </div>
         {balance !== null && (
-          <Chip tone={affordable ? "good" : "warn"}>{leftLabel(balance, items)}</Chip>
+          <Chip tone={topUp > 0 ? "info" : "good"}>{leftLabel(balance, items)}</Chip>
         )}
       </header>
 
@@ -130,8 +145,7 @@ export function S4Review() {
             {takeout.map((t) => {
               const n = qtyOf(t.id);
               const added = n > 0;
-              const can =
-                added || (isAvailable(t) && balance !== null && canAfford(balance, items, t));
+              const can = added || isAvailable(t);
               return (
                 <button
                   key={t.id}
@@ -168,11 +182,26 @@ export function S4Review() {
           <span>Meal Plan balance</span>
           <span>{balance === null ? "…" : formatGhs(balance)}</span>
         </div>
+        {split && topUp > 0 && (
+          <SplitRows mealPlanPesewas={split.mealPlan} topUpPesewas={topUp} method={topUpMethod} />
+        )}
         <div className="flex justify-between">
-          <span>After this order</span>
-          <span>{balance === null ? "…" : formatGhs(remaining(balance, items))}</span>
+          <span>Meal Plan after this order</span>
+          <span>{balance === null ? "…" : formatGhs(Math.max(0, remaining(balance, items)))}</span>
         </div>
       </section>
+
+      {split && topUp > 0 && (
+        <TopUpChoice
+          mealPlanPesewas={split.mealPlan}
+          topUpPesewas={topUp}
+          method={topUpMethod}
+          onMethod={(m) => {
+            setTopUpMethod(m);
+            setError(null);
+          }}
+        />
+      )}
 
       {error && (
         <div role="alert" className="rounded-card border-[1.5px] border-warn bg-warn-tint p-4">
@@ -203,14 +232,9 @@ export function S4Review() {
           ))}
         </div>
       )}
-      {!error && soldOut.length === 0 && balance !== null && !affordable && (
-        <div role="alert" className="rounded-card border-[1.5px] border-warn bg-warn-tint p-4">
-          <p className="text-body font-semibold text-warn">Not enough balance</p>
-          <p className="text-caption">Remove an item to continue.</p>
-        </div>
-      )}
 
       <p className="text-caption text-muted">
+        {topUp > 0 && !topUpMethod ? "Choose cash or MoMo for the rest to confirm. " : ""}
         You pay at the counter. To change how many, go back to the menu.
       </p>
 
@@ -229,7 +253,7 @@ function messageFor(e: unknown, menu: { id: string; name: string }[]): string {
       case "sold_out":
         return `${name ?? "A dish"} just sold out. Remove it to confirm the rest.`;
       case "not_enough_balance":
-        return `Not enough balance. You have ${formatGhs(Number(e.body.balancePesewas ?? 0))}. Remove an item to continue.`;
+        return `Your Meal Plan balance is now ${formatGhs(Number(e.body.balancePesewas ?? 0))}. Choose how to pay the rest, or remove an item.`;
       case "no_meal_plan":
         return "Your account has no Meal Plan. Ask at the counter.";
       case "has_open_order":

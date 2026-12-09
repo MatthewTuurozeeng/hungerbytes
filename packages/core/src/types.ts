@@ -173,6 +173,11 @@ export interface CurrentOrder {
   waitSec: number;
   /** "We'll alert you when 3 people are left" (S7). */
   callAtPeopleLeft: number;
+  /**
+   * The student said they'll pay what the Meal Plan doesn't cover this way, at
+   * the counter; null when the balance covers it (or they never had to say).
+   */
+  topUpMethod: "cash" | "momo" | null;
 }
 
 /** Why POST /orders was refused. */
@@ -190,6 +195,8 @@ export interface CounterOrder {
   totalPesewas: Pesewas;
   /** Read at find time (the live re-check). */
   balancePesewas: Pesewas;
+  /** How the student said they'd pay what the Meal Plan doesn't cover; C2 starts on it. */
+  topUpMethod: "cash" | "momo" | null;
 }
 
 /** POST /counter/orders/:id/charge succeeded (C3). */
