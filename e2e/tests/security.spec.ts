@@ -78,6 +78,7 @@ test("the Content-Security-Policy blocks nothing the app uses", async ({ browser
   await expect(akos.page.getByRole("img", { name: /Photo for/ })).toBeVisible();
 
   const admin = await signIn(browser, "admin");
+  await admin.page.goto("/admin/menu");
   await expect(admin.page.getByRole("listitem", { name: "Jollof rice" })).toBeVisible();
 
   // The live socket connected under the policy (stock arrives live).

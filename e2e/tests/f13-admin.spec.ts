@@ -13,9 +13,16 @@ async function orderAs(username: string, itemIds: string[]) {
   return order;
 }
 
-async function adminPage(browser: Browser): Promise<Page> {
+/** The admin, on one section, opened from the tabs at the top. */
+async function adminPage(
+  browser: Browser,
+  tab: "Menu" | "Queue settings" | "Timing log",
+): Promise<Page> {
   const admin = await signedInPage(browser, "admin");
-  await expect(admin.getByRole("heading", { name: "Queue and expiry" })).toBeVisible();
+  await admin
+    .getByRole("navigation", { name: "Admin sections" })
+    .getByRole("link", { name: new RegExp(`^${tab}`) })
+    .click();
   return admin;
 }
 
@@ -43,7 +50,9 @@ test.describe("F13 · admin settings and timing export", () => {
     const [ama, kofi, esi] = phones as [Page, Page, Page];
     const turn = (p: Page) => p.getByRole("alertdialog", { name: "It's your turn" });
 
-    const admin = await adminPage(browser);
+    const admin = await adminPage(browser, "Queue settings");
+    await expect(admin).toHaveURL("/admin/queue");
+    await expect(admin.getByRole("heading", { name: "Queue and expiry" })).toBeVisible();
     const comeNow = admin.getByLabel('Send "come now" at, people left');
     await expect(comeNow).toHaveValue("3");
     const save = admin.getByRole("button", { name: "Save settings" });
@@ -75,7 +84,7 @@ test.describe("F13 · admin settings and timing export", () => {
     const malta = ama.getByRole("listitem").filter({ hasText: "Malta Guinness" });
     await expect(malta).toContainText("GH₵ 10.00");
 
-    const admin = await adminPage(browser);
+    const admin = await adminPage(browser, "Menu");
     const row = admin.getByRole("listitem", { name: "Malta Guinness" });
     await row.getByLabel("Price of Malta Guinness, GH₵").fill("9.50");
     await row.getByLabel("Starting portions of Malta Guinness").fill("24");
@@ -133,7 +142,7 @@ test.describe("F13 · admin settings and timing export", () => {
     const onPhone = (name: string) => ama.getByRole("listitem").filter({ hasText: name });
     await expect(onPhone("Jollof rice")).toBeVisible();
 
-    const admin = await adminPage(browser);
+    const admin = await adminPage(browser, "Menu");
     await admin.getByRole("button", { name: "+ Add a dish" }).click();
     const form = admin.getByRole("form", { name: "Add a dish" });
     await form.getByLabel("Name").fill("jollof RICE");
@@ -200,7 +209,7 @@ test.describe("F13 · admin settings and timing export", () => {
     await ben.post(`/api/counter/orders/${receipt.orderId}/printed`);
     await ben.dispose();
 
-    const admin = await adminPage(browser);
+    const admin = await adminPage(browser, "Timing log");
     const day = admin.getByLabel("Day");
     const today = new Date().toISOString().slice(0, 10);
     await expect(day).toHaveValue(today);

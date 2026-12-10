@@ -85,6 +85,17 @@ test.describe("People", () => {
     await row.getByLabel("Add to today's Meal Plan, GH₵").fill("12.50");
     await row.getByRole("button", { name: "Add", exact: true }).click();
     await expect(row).toContainText("GH₵ 122.50");
+    // What happened shows in the row itself, where the admin is looking.
+    await expect(row.getByRole("status")).toContainText(
+      "GH₵ 12.50 added to Efe Test's Meal Plan for today.",
+    );
+
+    // The filters narrow the list: Efe is a student, Ben is counter staff.
+    const show = admin.getByRole("group", { name: "Show" });
+    await show.getByRole("button", { name: /^Students/ }).click();
+    await expect(row).toBeVisible();
+    await expect(admin.getByRole("listitem", { name: "Ben", exact: true })).toHaveCount(0);
+    await show.getByRole("button", { name: /^Everyone/ }).click();
 
     // Turned off: the phone, left open, goes back to signed out by itself.
     await row.getByRole("button", { name: "Turn off" }).click();

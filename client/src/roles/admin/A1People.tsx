@@ -28,19 +28,39 @@ interface Login {
   password: string;
 }
 
+/** What just happened to one person, shown in their own row. */
+type Result =
+  | { kind: "login"; login: Login }
+  | { kind: "done"; text: string }
+  | { kind: "error"; text: string };
+
+type Filter = "all" | Role | "off";
+const FILTER_LABEL: Record<Filter, string> = {
+  all: "Everyone",
+  student: "Students",
+  counter: "Counter",
+  kitchen: "Kitchen",
+  admin: "Admins",
+  off: "Turned off",
+};
+
 /**
  * A1 · People: add someone, give a new password, top up a Meal Plan, turn an
  * account off. A password is shown once, to hand over; they replace it at
- * their first login.
+ * their first login. Search and the role filters narrow the list; what an
+ * action did shows in that person's row, where the admin is looking.
  */
 export function A1People() {
   const { user } = useSession();
   const [people, setPeople] = useState<Person[] | null>(null);
   const [search, setSearch] = useState("");
+  const [filter, setFilter] = useState<Filter>("all");
   const [adding, setAdding] = useState(false);
+  /** The person just added, with their first password. */
   const [login, setLogin] = useState<Login | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [done, setDone] = useState<string | null>(null);
+  /** What the last action did, for that person's row. */
+  const [result, setResult] = useState<{ id: string; result: Result } | null>(null);
 
   const load = useCallback(() => {
     api<{ people: Person[] }>("/admin/people")
@@ -51,7 +71,7 @@ export function A1People() {
 
   function clear() {
     setError(null);
-    setDone(null);
+    setResult(null);
     setLogin(null);
   }
 
@@ -63,18 +83,34 @@ export function A1People() {
         body: JSON.stringify(body),
       });
       setPeople((all) => all?.map((x) => (x.id === p.id ? r.person : x)) ?? null);
-      if (r.password) setLogin({ person: r.person, password: r.password });
-      if (message) setDone(message);
+      if (r.password) {
+        setResult({
+          id: p.id,
+          result: { kind: "login", login: { person: r.person, password: r.password } },
+        });
+      } else if (message) {
+        setResult({ id: p.id, result: { kind: "done", text: message } });
+      }
       return true;
     } catch {
-      setError(`${p.name}: that didn't save. Check the connection and try again.`);
+      setResult({
+        id: p.id,
+        result: { kind: "error", text: "That didn't save. Check the connection and try again." },
+      });
       return false;
     }
   }
 
+  const inFilter = (p: Person, f: Filter) =>
+    f === "all" ? true : f === "off" ? p.disabled : p.role === f;
   const text = search.trim().toLowerCase();
-  const shown = people?.filter((p) =>
-    [p.name.toLowerCase(), p.username, p.studentId, p.role].some((v) => v?.includes(text)),
+  const shown = people?.filter(
+    (p) =>
+      inFilter(p, filter) &&
+      [p.name.toLowerCase(), p.username, p.studentId, p.role].some((v) => v?.includes(text)),
+  );
+  const filters = (["all", ...ROLES, "off"] as Filter[]).filter(
+    (f) => f === "all" || f === filter || people?.some((p) => inFilter(p, f)),
   );
 
   return (
@@ -110,30 +146,12 @@ export function A1People() {
           }}
         />
       )}
-      {login && (
-        <div role="status" className="flex flex-col gap-2 rounded-card bg-good-tint p-3 text-body">
-          <p className="font-semibold text-good">
-            Give {login.person.name} these privately. The password is shown only now.
-          </p>
-          <p>
-            Log in with: <b>{login.person.studentId ?? login.person.username}</b>
-          </p>
-          <p>
-            Password: <b className="font-mono text-bar">{login.password}</b>
-          </p>
-          <span>
-            <Button variant="secondary" onClick={() => setLogin(null)}>
-              Done
-            </Button>
-          </span>
-        </div>
-      )}
+      {login && <LoginCard login={login} onDone={() => setLogin(null)} />}
       {error && (
         <p role="alert" className="text-body font-semibold text-warn">
           {error}
         </p>
       )}
-      {done && <Notice onClose={() => setDone(null)}>{done}</Notice>}
 
       <label className="flex flex-col gap-1 text-caption font-semibold">
         Find a person
@@ -141,18 +159,56 @@ export function A1People() {
           type="search"
           value={search}
           onChange={(e) => setSearch(e.target.value)}
-          placeholder="Name, student ID, username or role"
+          placeholder="Name, student ID or username"
           className={field}
         />
       </label>
+      {people && (
+        <div role="group" aria-label="Show" className="flex flex-wrap gap-2">
+          {filters.map((f) => {
+            const count = people.filter((p) => inFilter(p, f)).length;
+            return (
+              <button
+                key={f}
+                type="button"
+                aria-pressed={filter === f}
+                onClick={() => setFilter(f)}
+                className={`h-11 rounded-button border-[1.5px] px-3 text-body font-semibold focus-visible:outline-2 focus-visible:outline-info ${
+                  filter === f ? "border-ink bg-ink text-on-dark" : "border-line-strong bg-surface"
+                }`}
+              >
+                {FILTER_LABEL[f]} <span className="font-normal">({count})</span>
+              </button>
+            );
+          })}
+        </div>
+      )}
       {!people && !error && <p className="text-muted">Loading…</p>}
-      {shown?.length === 0 && <p className="text-muted">Nobody matches.</p>}
+      {shown?.length === 0 && (
+        <p className="text-muted">
+          Nobody matches.{" "}
+          {(text || filter !== "all") && (
+            <button
+              type="button"
+              className="font-semibold text-info underline"
+              onClick={() => {
+                setSearch("");
+                setFilter("all");
+              }}
+            >
+              Show everyone
+            </button>
+          )}
+        </p>
+      )}
       <ul className="flex flex-col gap-2" aria-label="People">
         {shown?.map((p) => (
           <PersonRow
             key={p.id}
             person={p}
             own={p.id === user?.id}
+            result={result?.id === p.id ? result.result : null}
+            onCloseResult={() => setResult(null)}
             onPassword={() => act(p, "/password", "POST", {})}
             onTopUp={(id, amountPesewas) =>
               act(
@@ -184,12 +240,16 @@ export function A1People() {
 function PersonRow({
   person: p,
   own,
+  result,
+  onCloseResult,
   onPassword,
   onTopUp,
   onDisable,
 }: {
   person: Person;
   own: boolean;
+  result: Result | null;
+  onCloseResult(): void;
   onPassword(): Promise<boolean>;
   onTopUp(id: string, amountPesewas: number): Promise<boolean>;
   onDisable(disabled: boolean): Promise<boolean>;
@@ -321,7 +381,38 @@ function PersonRow({
           )}
         </div>
       )}
+      {result?.kind === "login" ? (
+        <LoginCard login={result.login} onDone={onCloseResult} />
+      ) : result?.kind === "done" ? (
+        <Notice onClose={onCloseResult}>{result.text}</Notice>
+      ) : result?.kind === "error" ? (
+        <Notice tone="warn" alert onClose={onCloseResult}>
+          {result.text}
+        </Notice>
+      ) : null}
     </li>
+  );
+}
+
+/** The login to hand over, shown once. */
+function LoginCard({ login, onDone }: { login: Login; onDone(): void }) {
+  return (
+    <div role="status" className="flex flex-col gap-2 rounded-card bg-good-tint p-3 text-body">
+      <p className="font-semibold text-good">
+        Give {login.person.name} these privately. The password is shown only now.
+      </p>
+      <p>
+        Log in with: <b>{login.person.studentId ?? login.person.username}</b>
+      </p>
+      <p>
+        Password: <b className="font-mono text-bar">{login.password}</b>
+      </p>
+      <span>
+        <Button variant="secondary" onClick={onDone}>
+          Done
+        </Button>
+      </span>
+    </div>
   );
 }
 

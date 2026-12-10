@@ -24,7 +24,9 @@ export function S5Order() {
   const alert = useComeNowAlert();
   // Once, for the order just placed: the flag is dropped so a reload doesn't ask again.
   const [askFor, setAskFor] = useState(() => sessionStorage.getItem(ASK_ALERT_KEY));
-  useEffect(() => sessionStorage.removeItem(ASK_ALERT_KEY), []);
+  useEffect(() => {
+    sessionStorage.removeItem(ASK_ALERT_KEY);
+  }, []);
 
   if (order === undefined) {
     return (

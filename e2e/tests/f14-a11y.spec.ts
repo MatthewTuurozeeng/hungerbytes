@@ -301,8 +301,22 @@ test.describe("F14 · accessibility", () => {
     await audit(akos, "K1 add a dish");
 
     const admin = await desk(browser, "admin");
+    await expect(admin.getByRole("listitem", { name: "Ama Mensah" })).toBeVisible();
+    await audit(admin, "A1 people");
+    const tab = (name: string) =>
+      admin
+        .getByRole("navigation", { name: "Admin sections" })
+        .getByRole("link", { name: new RegExp(`^${name}`) });
+    await tab("Queue settings").click();
+    await expect(admin.getByRole("heading", { name: "Queue and expiry" })).toBeVisible();
+    await audit(admin, "A1 queue settings");
+    await tab("Timing log").click();
+    await expect(admin.getByRole("link", { name: "Export timing log (CSV)" })).toBeVisible();
+    await audit(admin, "A1 timing log");
+    await tab("Menu").click();
+    await expect(tab("Menu")).toHaveAttribute("aria-current", "page");
     await expect(admin.getByRole("listitem", { name: "Jollof rice" })).toBeVisible();
-    await audit(admin, "A1");
+    await audit(admin, "A1 menu");
     await admin.getByRole("button", { name: "+ Add a dish" }).click();
     await audit(admin, "A1 add a dish");
   });
