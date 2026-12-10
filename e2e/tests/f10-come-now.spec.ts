@@ -149,6 +149,61 @@ test.describe("F10 · come-now alerts", () => {
     await expect(ama.getByText("Come to the counter now")).toBeVisible();
   });
 
+  test("straight after Confirm order, a sheet asks to turn the alert on, once", async ({
+    browser,
+  }) => {
+    addQueueFillers(4);
+    sql("UPDATE settings SET value = '0' WHERE key = 'queueTriggerMinutes'");
+    await reloadHallmark();
+
+    const ama = await phone(browser, "ama");
+    await ama.goto("/menu");
+    await ama
+      .getByRole("listitem")
+      .filter({ hasText: "Jollof rice" })
+      .getByRole("button", { name: "Add" })
+      .click();
+    await ama.getByRole("button", { name: /Review/ }).click();
+    await ama.getByRole("button", { name: "Confirm order" }).click();
+    await expect(ama).toHaveURL("/order");
+
+    const sheet = ama.getByRole("dialog", { name: "Get told when it's your turn" });
+    await expect(sheet).toBeVisible();
+    await expect(sheet).toContainText(/Order placed · PIN \d{3} \d{2}/);
+    await sheet.getByRole("button", { name: "Turn on alerts" }).click();
+    await expect(sheet).toBeHidden();
+    await expect(ama.getByRole("region", { name: "Come-now alert" })).toContainText(
+      "✓ Come-now alert is on",
+    );
+    await expect
+      .poll(() => sql<{ user_id: string }>("SELECT user_id FROM push_subscriptions"))
+      .toEqual([{ user_id: "u_ama" }]);
+
+    // A reload doesn't ask again.
+    await ama.reload();
+    await expect(ama.getByRole("region", { name: "Your order PIN" })).toBeVisible();
+    await expect(sheet).toHaveCount(0);
+
+    // "Not now" closes it; the card below can still turn it on.
+    const kofi = await phone(browser, "kofi");
+    await kofi.goto("/menu");
+    await kofi
+      .getByRole("listitem")
+      .filter({ hasText: "Boiled egg" })
+      .getByRole("button", { name: "Add" })
+      .click();
+    await kofi.getByRole("button", { name: /Review/ }).click();
+    await kofi.getByRole("button", { name: "Confirm order" }).click();
+    const kofiSheet = kofi.getByRole("dialog", { name: "Get told when it's your turn" });
+    await kofiSheet.getByRole("button", { name: "Not now", exact: true }).click();
+    await expect(kofiSheet).toBeHidden();
+    await expect(
+      kofi.getByRole("region", { name: "Come-now alert" }).getByRole("button", {
+        name: "Get a come-now alert",
+      }),
+    ).toBeVisible();
+  });
+
   test("on an iPhone in Safari, it first shows how to add the app to the Home Screen", async ({
     browser,
   }) => {

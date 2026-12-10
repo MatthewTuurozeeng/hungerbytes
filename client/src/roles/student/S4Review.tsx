@@ -14,6 +14,7 @@ import { ApiError, api } from "../../lib/api";
 import { useMenuToday } from "../../lib/menu";
 import { BackLink, Button, Chip } from "../../ui";
 import { FoodImage } from "../../ui/food/FoodImage";
+import { ASK_ALERT_KEY } from "./ComeNowCard";
 import { cartLines } from "./S3Menu";
 import { useStudent } from "./StudentContext";
 import { SplitRows, TopUpChoice } from "./TopUpChoice";
@@ -66,6 +67,8 @@ export function S4Review() {
           ...(topUp > 0 && topUpMethod ? { topUp: topUpMethod } : {}),
         }),
       });
+      // S5 asks to turn on the come-now alert, once, for this order.
+      sessionStorage.setItem(ASK_ALERT_KEY, r.order.id);
       setOrder(r.order);
       clearCart();
       navigate("/order", { replace: true });

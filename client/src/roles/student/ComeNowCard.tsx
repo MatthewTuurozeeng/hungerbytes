@@ -1,16 +1,28 @@
+import { formatPin } from "@hungerbytes/core";
 import { useEffect, useState } from "react";
 import { pushState, turnOnPush, type PushState } from "../../lib/push";
 import { Button, CloseButton } from "../../ui";
 
+/** sessionStorage: the id of the order just placed, so S5 asks to turn the alert on. */
+export const ASK_ALERT_KEY = "hb-ask-alert";
+
 const KEEP_OPEN =
   "Or keep this page open: we'll show a full-screen alert here when it's your turn.";
 
-/**
- * On S5 while waiting: "Get a come-now alert". Permission is asked only after
- * this tap. On an iPhone in Safari, it first shows how to add the app to the
- * Home Screen, which iPhones need before they allow alerts.
- */
-export function ComeNowCard() {
+export interface ComeNowAlert {
+  /** null while we find out how alerts stand on this browser. */
+  state: PushState | null;
+  busy: boolean;
+  failed: boolean;
+  /** The iPhone "Add to Home Screen" steps are open. */
+  guide: boolean;
+  closeGuide(): void;
+  /** Call from a tap: browsers only ask for permission then. */
+  turnOn(): Promise<PushState | null>;
+}
+
+/** How the come-now alert stands on this browser, shared by the S5 card and sheet. */
+export function useComeNowAlert(): ComeNowAlert {
   const [state, setState] = useState<PushState | null>(null);
   const [busy, setBusy] = useState(false);
   const [guide, setGuide] = useState(false);
@@ -26,19 +38,35 @@ export function ComeNowCard() {
     };
   }, []);
 
-  async function turnOn() {
-    if (state === "ios-install") return setGuide(true);
+  async function turnOn(): Promise<PushState | null> {
+    if (state === "ios-install") {
+      setGuide(true);
+      return state;
+    }
     setBusy(true);
     setFailed(false);
     try {
-      setState(await turnOnPush());
+      const next = await turnOnPush();
+      setState(next);
+      return next;
     } catch {
       setFailed(true);
+      return null;
     } finally {
       setBusy(false);
     }
   }
 
+  return { state, busy, failed, guide, closeGuide: () => setGuide(false), turnOn };
+}
+
+/**
+ * On S5 while waiting: "Get a come-now alert". Permission is asked only after
+ * this tap. On an iPhone in Safari, it first shows how to add the app to the
+ * Home Screen, which iPhones need before they allow alerts.
+ */
+export function ComeNowCard({ alert }: { alert: ComeNowAlert }) {
+  const { state, busy, failed, guide, closeGuide, turnOn } = alert;
   if (state === null) return null;
 
   return (
@@ -67,7 +95,7 @@ export function ComeNowCard() {
           <p className="text-caption text-muted">
             We'll alert you when it's your turn, so you don't have to watch the screen.
           </p>
-          <Button full onClick={turnOn} disabled={busy} aria-busy={busy}>
+          <Button full onClick={() => void turnOn()} disabled={busy} aria-busy={busy}>
             {busy ? "Turning on…" : "Get a come-now alert"}
           </Button>
           {failed && (
@@ -77,8 +105,85 @@ export function ComeNowCard() {
           )}
         </>
       )}
-      {guide && <AddToHomeScreen onClose={() => setGuide(false)} />}
+      {guide && <AddToHomeScreen onClose={closeGuide} />}
     </section>
+  );
+}
+
+/**
+ * Just after "Confirm order": a sheet asking to turn the alert on, so the
+ * student can close the app and still hear when it's their turn. Shown only
+ * while the alert can still be turned on (not on, blocked or unsupported).
+ * "Not now", ×, Esc and a tap outside close it; the S5 card stays below.
+ */
+export function TurnOnAlertSheet({
+  pin,
+  alert,
+  onClose,
+}: {
+  pin: string;
+  alert: ComeNowAlert;
+  onClose(): void;
+}) {
+  const { busy, failed, turnOn } = alert;
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && !busy && onClose();
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [busy, onClose]);
+
+  async function tap() {
+    const next = await turnOn();
+    // Done, or the iPhone steps are up, or the card below now explains why not.
+    if (next !== null) onClose();
+  }
+
+  return (
+    <div
+      className="fixed inset-0 z-40 flex items-end justify-center bg-ink/50"
+      onClick={() => !busy && onClose()}
+    >
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="alert-sheet-title"
+        aria-describedby="alert-sheet-body"
+        onClick={(e) => e.stopPropagation()}
+        className="flex w-full max-w-[430px] flex-col gap-3 rounded-t-[20px] bg-surface p-5 pb-8 motion-safe:animate-[sheet-up_200ms_ease-out]"
+      >
+        <div className="flex items-start justify-between gap-3">
+          <div>
+            <p className="text-caption font-semibold text-good">
+              Order placed · PIN {formatPin(pin)}
+            </p>
+            <h2 id="alert-sheet-title" className="font-display text-screen font-bold">
+              Get told when it's your turn
+            </h2>
+          </div>
+          <CloseButton
+            label="Close, not now"
+            onClick={onClose}
+            disabled={busy}
+            className="-mt-2 -mr-2"
+          />
+        </div>
+        <p id="alert-sheet-body" className="text-body text-muted">
+          We'll buzz this phone when it's your turn, so you can close the app and go study.
+        </p>
+        {failed && (
+          <p role="alert" className="text-body font-semibold text-warn">
+            That didn't work. Try again, or keep the app open.
+          </p>
+        )}
+        <Button full autoFocus onClick={() => void tap()} disabled={busy} aria-busy={busy}>
+          {busy ? "Turning on…" : "Turn on alerts"}
+        </Button>
+        <Button variant="secondary" full onClick={onClose} disabled={busy}>
+          Not now
+        </Button>
+      </div>
+    </div>
   );
 }
 

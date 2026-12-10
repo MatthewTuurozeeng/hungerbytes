@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import { Navigate, useNavigate } from "react-router";
 import { clock, minutesUntil } from "../../lib/time";
 import { Button, Chip, CloseButton } from "../../ui";
-import { ComeNowCard } from "./ComeNowCard";
+import { ASK_ALERT_KEY, ComeNowCard, TurnOnAlertSheet, useComeNowAlert } from "./ComeNowCard";
 import { S5bCancelSheet } from "./S5bCancelSheet";
 import { useStudent } from "./StudentContext";
 
@@ -13,12 +13,18 @@ import { useStudent } from "./StudentContext";
  * to bring, and how long the food is held. Edit (S6) and Cancel (S5b)
  * until the order is paid. While waiting, the queue card opens S7. × closes it
  * back to home: the order stays, and "View my order" there brings it back.
+ * Straight after "Confirm order" (S4 leaves the order id in sessionStorage), a sheet asks to
+ * turn on the come-now alert, unless it is on, blocked or unsupported here.
  */
 export function S5Order() {
   const navigate = useNavigate();
   const { order, orderCancelled, offline, balance } = useStudent();
   const now = useNow();
   const [cancelling, setCancelling] = useState(false);
+  const alert = useComeNowAlert();
+  // Once, for the order just placed: the flag is dropped so a reload doesn't ask again.
+  const [askFor, setAskFor] = useState(() => sessionStorage.getItem(ASK_ALERT_KEY));
+  useEffect(() => sessionStorage.removeItem(ASK_ALERT_KEY), []);
 
   if (order === undefined) {
     return (
@@ -120,7 +126,7 @@ export function S5Order() {
         Held until {clock(order.deadline)} ({minutesUntil(order.deadline, now)} min)
       </p>
 
-      {order.status === "WAITING" && <ComeNowCard />}
+      {order.status === "WAITING" && <ComeNowCard alert={alert} />}
 
       <div className="flex-1" />
       <Button variant="secondary" full onClick={() => navigate("/order/edit")}>
@@ -129,6 +135,13 @@ export function S5Order() {
       <Button variant="tertiary" full onClick={() => setCancelling(true)}>
         Cancel order
       </Button>
+
+      {askFor === order.id &&
+        !cancelling &&
+        order.status === "WAITING" &&
+        (alert.state === "off" || alert.state === "ios-install") && (
+          <TurnOnAlertSheet pin={order.pin} alert={alert} onClose={() => setAskFor(null)} />
+        )}
 
       {cancelling && (
         <S5bCancelSheet
