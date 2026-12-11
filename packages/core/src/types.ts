@@ -8,7 +8,6 @@ export const ORDER_STATUSES = [
   "WAITING",
   "CALLED",
   "PAID",
-  "COLLECTED",
   "CANCELLED",
   "EXPIRED",
   /** Paid, then cancelled at the counter and the money given back. */

@@ -20,9 +20,7 @@ describe("canMove", () => {
     ["CALLED", "PAID"],
     ["CALLED", "CANCELLED"],
     ["CALLED", "EXPIRED"],
-    ["PAID", "COLLECTED"],
     ["PAID", "REFUNDED"],
-    ["COLLECTED", "REFUNDED"],
   ] as const)("allows %s → %s", (from, to) => expect(canMove(from, to)).toBe(true));
 
   it.each([
@@ -32,7 +30,6 @@ describe("canMove", () => {
     ["PAID", "WAITING"],
     ["EXPIRED", "PAID"],
     ["CANCELLED", "CALLED"],
-    ["COLLECTED", "PAID"],
     ["WAITING", "REFUNDED"],
     ["CANCELLED", "REFUNDED"],
     ["REFUNDED", "PAID"],

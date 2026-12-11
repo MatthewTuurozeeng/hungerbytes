@@ -741,7 +741,7 @@ export class Hallmark extends DurableObject<Env> {
         and(
           eq(schema.orders.date, this.date),
           eq(schema.orders.userId, userId),
-          inArray(schema.orders.status, ["PAID", "COLLECTED"]),
+          eq(schema.orders.status, "PAID"),
         ),
       )
       .limit(1);
@@ -956,7 +956,6 @@ export class Hallmark extends DurableObject<Env> {
       .where(and(eq(schema.orders.id, orderId), eq(schema.orders.date, this.date)));
     switch (row?.status) {
       case "PAID":
-      case "COLLECTED":
         return { ok: false, error: "already_paid", paidAt: row.paidAt };
       case "EXPIRED":
         return { ok: false, error: "expired", expiredAt: row.expiredAt };

@@ -4,7 +4,6 @@ import type { HistoryOrder, OrderStatus } from "@hungerbytes/core";
 export function statusLabel(status: OrderStatus): { text: string; tone: "good" | "warn" | "info" } {
   switch (status) {
     case "PAID":
-    case "COLLECTED":
       return { text: "Paid", tone: "good" };
     case "CANCELLED":
       return { text: "Cancelled", tone: "warn" };

@@ -91,7 +91,7 @@ export async function todayCounts(db: Db, date: string): Promise<TodayCounts> {
     orders += r.n;
     byStatus[r.status] = (byStatus[r.status] ?? 0) + r.n;
     if (r.walkup) walkups += r.n;
-    if (r.status !== "PAID" && r.status !== "COLLECTED") continue;
+    if (r.status !== "PAID") continue;
     if (r.method === "cash") paid.cash += r.total;
     else if (r.method === "momo") paid.momo += r.total;
     else {

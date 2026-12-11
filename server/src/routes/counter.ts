@@ -86,7 +86,7 @@ export const counter = new Hono<AppEnv>()
     if (order.status === "EXPIRED") {
       return c.json({ error: "expired", expiredAt: order.expiredAt }, 409);
     }
-    if (order.status === "PAID" || order.status === "COLLECTED") {
+    if (order.status === "PAID") {
       return c.json({ error: "already_paid", paidAt: order.paidAt, orderId: order.id }, 409);
     }
     if (order.status === "REFUNDED") {
@@ -123,10 +123,7 @@ export const counter = new Hono<AppEnv>()
     const date = query.data.date ?? accraDate();
     const orders = await historyOrders(
       c.get("db"),
-      and(
-        eq(schema.orders.date, date),
-        inArray(schema.orders.status, ["PAID", "COLLECTED", "REFUNDED"]),
-      )!,
+      and(eq(schema.orders.date, date), inArray(schema.orders.status, ["PAID", "REFUNDED"]))!,
     );
     orders.sort((a, b) => (b.paidAt ?? "").localeCompare(a.paidAt ?? "") || b.ticket - a.ticket);
     return c.json({ date, orders, totals: historyTotals(orders) } satisfies CounterHistory);
@@ -265,7 +262,7 @@ async function logPrint(c: Context<AppEnv>, event: "printed" | "reprinted") {
     .from(schema.orders)
     .where(eq(schema.orders.id, orderId));
   if (!order) return c.json({ error: "not_found" }, 404);
-  if (order.status !== "PAID" && order.status !== "COLLECTED") {
+  if (order.status !== "PAID") {
     return c.json({ error: "not_paid" }, 409);
   }
   await db.insert(schema.timingLog).values({

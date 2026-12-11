@@ -17,8 +17,7 @@ const MOVES: Record<OrderStatus, readonly OrderStatus[]> = {
   WAITING: ["CALLED", "PAID", "CANCELLED", "EXPIRED"],
   CALLED: ["PAID", "CANCELLED", "EXPIRED"],
   // The counter can refund a paid order the same day (C6).
-  PAID: ["COLLECTED", "REFUNDED"],
-  COLLECTED: ["REFUNDED"],
+  PAID: ["REFUNDED"],
   CANCELLED: [],
   EXPIRED: [],
   REFUNDED: [],
