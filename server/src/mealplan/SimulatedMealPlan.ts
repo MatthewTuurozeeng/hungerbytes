@@ -13,8 +13,8 @@ export const balanceOn = (date: string) =>
   sql<number>`CASE WHEN ${accounts.balanceDate} >= ${date} THEN ${accounts.balancePesewas} ELSE ${DAILY_MEAL_PLAN_PESEWAS} END`;
 
 /**
- * The Meal Plan, simulated in D1 (README section 1: everything runs without
- * any outside system). A real Meal Plan system would replace this class.
+ * The Meal Plan, simulated in D1, so everything runs without any outside
+ * system. A real Meal Plan system would replace this class.
  *
  * A charge is two writes that belong in the same D1 batch as the order becoming
  * PAID, so `chargeStatements` returns them instead of running them. The unique

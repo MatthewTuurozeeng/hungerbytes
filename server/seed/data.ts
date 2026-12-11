@@ -1,6 +1,6 @@
 import { DEFAULT_SETTINGS, type MenuCategory, type Role } from "@hungerbytes/core";
 
-/** Demo data (README section 9). Every demo account's password is "demo1234". */
+/** Demo data. Every demo account's password is "demo1234". */
 export const DEMO_PASSWORD = "demo1234";
 
 export const DEMO_USERS: {

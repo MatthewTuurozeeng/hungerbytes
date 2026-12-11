@@ -5,7 +5,7 @@ import { HOME, useSession } from "./lib/session";
 import { S1bChoosePassword } from "./login/S1bChoosePassword";
 import { S1Login } from "./login/S1Login";
 
-// Each role is its own chunk, so students never download staff code (section 5, layer 4).
+// Each role is its own chunk, so students never download staff code.
 const Student = lazy(() => import("./roles/student"));
 const Counter = lazy(() => import("./roles/counter"));
 const Kitchen = lazy(() => import("./roles/kitchen"));

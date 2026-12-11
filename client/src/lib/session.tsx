@@ -23,7 +23,7 @@ interface Session {
 
 const SessionContext = createContext<Session | null>(null);
 
-/** Where each role lands after logging in (README section 5, layer 3). */
+/** Where each role lands after logging in. */
 export const HOME: Record<Role, string> = {
   student: "/",
   counter: "/counter",

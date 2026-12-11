@@ -22,7 +22,7 @@ const STATUS = {
 
 /**
  * Student orders. Students only (see index.ts). The student is always the
- * signed-in user, never an ID from the request (README section 5, layer 6).
+ * signed-in user, never an ID from the request.
  */
 export const orders = new Hono<AppEnv>()
   /**

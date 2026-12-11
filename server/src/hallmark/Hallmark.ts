@@ -1,5 +1,5 @@
 /**
- * Hallmark: the one live coordinator (README sections 2 and 6).
+ * Hallmark: the one live coordinator.
  *
  * There is exactly one instance (see getHallmark). Cloudflare runs its methods one
  * at a time, so later features can change orders and stock here without two

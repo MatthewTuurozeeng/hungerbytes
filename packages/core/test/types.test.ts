@@ -5,7 +5,7 @@ describe("core types", () => {
   it("has the four roles from the spec", () => {
     expect(ROLES).toEqual(["student", "counter", "kitchen", "admin"]);
   });
-  it("has the six order statuses from section 6", () => {
+  it("has the six order statuses", () => {
     expect(ORDER_STATUSES).toEqual([
       "WAITING",
       "CALLED",

@@ -8,7 +8,7 @@ import {
 } from "./types";
 
 /**
- * Allowed status moves (README section 6).
+ * Allowed status moves.
  *
  * WAITING → PAID is allowed on purpose: the counter serves by PIN, not by ticket,
  * so a student who reaches the counter before being called is still served.

@@ -3,7 +3,7 @@ import { createMiddleware } from "hono/factory";
 import type { AppEnv } from "../env";
 
 /**
- * The real protection (README section 5, layer 5). Whatever the browser shows,
+ * The real protection. Whatever the browser shows,
  * a request from the wrong role gets 403 and a request with no session gets 401.
  */
 export const requireRole = (...roles: Role[]) =>

@@ -65,7 +65,7 @@ export const limitBody = (maxSize: number) =>
 export const RETRY_AFTER_SEC = 60;
 
 /**
- * Rate limits by role (README section 5), so a script can't use up the day's
+ * Rate limits by role, so a script can't use up the day's
  * requests and stop the app for everyone. Must run after session().
  *
  * - Logins: per IP address (generous: campus Wi-Fi shares addresses).

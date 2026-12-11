@@ -1,5 +1,5 @@
 /**
- * Sessions (README section 5): a random 32-byte token in an HttpOnly cookie,
+ * Sessions: a random 32-byte token in an HttpOnly cookie,
  * its SHA-256 hash in the `sessions` table. A stolen database never reveals
  * a usable token.
  */

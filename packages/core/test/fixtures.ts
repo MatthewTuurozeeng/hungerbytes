@@ -1,6 +1,6 @@
 import type { MenuItem, Order } from "../src";
 
-/** The seed menu (README section 9). */
+/** The seed menu. */
 export const menu = {
   jollof: { id: "jollof", name: "Jollof rice", pricePesewas: 1500 },
   chicken: { id: "chicken", name: "Fried chicken", pricePesewas: 1500 },

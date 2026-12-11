@@ -1,12 +1,12 @@
 /**
  * GET /api/admin/health (F15): today at a glance. Counts come from D1; free-tier
- * usage is an estimate from today's orders, using the per-order costs measured
- * for README section 13 (Cloudflare's dashboard has the exact numbers).
+ * usage is an estimate from today's orders, using measured per-order costs
+ * (Cloudflare's dashboard has the exact numbers).
  */
 import { sql } from "drizzle-orm";
 import type { Db } from "../db";
 
-/** Free-tier daily limits (README section 13). They reset at 00:00 UTC, midnight in Accra. */
+/** Free-tier daily limits. They reset at 00:00 UTC, midnight in Accra. */
 export const FREE_TIER = {
   workerRequests: 100_000,
   durableObjectRequests: 100_000,
@@ -16,8 +16,8 @@ export const FREE_TIER = {
 } as const;
 
 /**
- * What one order costs on average across a day (README section 13: ~8,000
- * requests and ~6,500 rows written at 800 orders). Includes logging in, the
+ * What one order costs on average across a day (~8,000 requests and ~6,500
+ * rows written at 800 orders). Includes logging in, the
  * menu, live updates, the counter and the coupon.
  */
 const PER_ORDER = {

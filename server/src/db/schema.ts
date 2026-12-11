@@ -1,5 +1,5 @@
 /**
- * D1 tables (README section 7). Change this file, then `npm run db:generate -w server`
+ * D1 tables. Change this file, then `npm run db:generate -w server`
  * to write a migration. Never edit production tables by hand.
  *
  * Money is whole pesewas (integer). Times are UTC ISO strings (text).

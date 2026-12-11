@@ -10,7 +10,7 @@ import {
   type Role,
 } from "./types";
 
-/* Request bodies and params for every API route (README section 8). */
+/* Request bodies and params for every API route. */
 
 const itemId = z.string().min(1).max(64);
 const pesewas = z.number().int().min(0).max(10_000_00);

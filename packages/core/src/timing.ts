@@ -1,6 +1,6 @@
 import type { IsoTime, OrderStatus, PaymentMethod } from "./types";
 
-/** What the counter logs for each order (README section 7, `timing_log`). */
+/** What the counter logs for each order (`timing_log`). */
 export const TIMING_EVENTS = [
   "pin_typed",
   "found",
